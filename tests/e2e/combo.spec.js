@@ -11,6 +11,7 @@ test.describe('The Combo', () => {
     await openMenu(page)
     await startMode(page, 'standard')
     await expect(move(page, 'eat')).toBeAttached()
+    await expect(page.getByText('OOH.')).toBeVisible() // the plot is not given away before the meal
     await expect(guessInput(page)).toBeEnabled() // never blocks typing
     await page.mouse.click(200, 250)
     await expect(move(page, 'rest')).toBeAttached({ timeout: 1_000 })

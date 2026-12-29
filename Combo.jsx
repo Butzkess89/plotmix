@@ -79,6 +79,7 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
       else if (play.name === "gulp") { if (i < 5 && i % 2 === 0) sfx.chomp?.(); if (i === 6) sfx.burp?.(); }
       timers.current.push(setTimeout(() => step(i + 1), m.ms));
     };
+    if (play.name === "eat") setF(0); // while the curtains open, the first movie is already waiting
     timers.current.push(setTimeout(() => step(0), play.delay || 0));
     return clear;
   }, [play?.id]);
