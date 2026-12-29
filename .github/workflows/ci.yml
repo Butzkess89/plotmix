@@ -15,7 +15,8 @@ concurrency:
 jobs:
   build-and-test:
     name: Build and end-to-end tests
-    runs-on: ubuntu-latest
+    # Pinned 2026-12-29: ubuntu-latest moved to 26.04, which Playwright 1.56 cannot install browsers on.
+    runs-on: ubuntu-24.04
     # The suite runs on Chrome and Safari engines; it outgrew 20 minutes (2026-10-26).
     timeout-minutes: 45
     steps:
