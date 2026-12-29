@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlotMix effects lab</title>
+<meta name="claude:search" content="A lab page for the PlotMix movie game. Tap a video-store effect, such as a VHS tape loading, a rewind or an old TV switching off, to watch and hear it on a sample game screen, mark it Love, Maybe or No, then copy the picks. Purple, teal and pink 1990s look.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Permanent+Marker&family=Rubik+Mono+One&display=swap">
+<style>
+:root{color-scheme:dark;--p:#5b4ae6;--deep:#2a1a78;--teal:#16c1e6;--pink:#f864ac;--gold:#ffd84d;--ink:#1c1d21}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--deep);color:#fff;font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.d{font-family:"Rubik Mono One",Outfit,sans-serif;font-weight:400;line-height:1.1;margin:0}
+button{font:inherit;color:inherit;border:2px solid var(--ink);border-radius:10px;min-height:44px;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{max-width:1080px;margin:auto;padding:20px 16px 48px;display:grid;gap:24px;grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:start}
+@media(max-width:700px){main{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){button{transition:none!important}}
+</style></head><body><main>
+<style>
+#tv{position:sticky;top:16px;width:100%;max-width:360px;margin:0 auto}
+@media(max-width:700px){#tv{position:static;max-width:300px}}
+#stage{position:relative;aspect-ratio:9/15;border:3px solid var(--ink);border-radius:22px;overflow:hidden;background:#000;container-type:inline-size;box-shadow:0 8px 0 var(--ink);isolation:isolate}
+.pic{position:absolute;inset:0;padding:5cqw;background:repeating-conic-gradient(#6f60f5 0 25%,#5b4ae6 0 50%) 0 0/2.4cqw 2.4cqw}
+.hud{display:flex;justify-content:space-between;font:7cqw "Rubik Mono One",sans-serif;color:var(--gold);text-shadow:0 .7cqw 0 var(--ink)}
+.plot{margin-top:7cqw;padding:5cqw;background:#fff;color:var(--ink);border-radius:5cqw;border:.7cqw solid var(--ink);box-shadow:0 1.4cqw 0 var(--ink);font:600 5.4cqw/1.42 Outfit,sans-serif}
+.tiles{display:flex;flex-wrap:wrap;gap:1.4cqw;margin-top:7cqw}
+.tiles i{width:8.6cqw;height:9.6cqw;border-radius:1.8cqw;background:#f3f4ff;border:.6cqw solid var(--ink);box-shadow:0 1cqw 0 var(--ink)}
+.tiles b{width:4cqw}
+.keys{position:absolute;inset:auto 0 0;padding:4cqw 5cqw 6cqw;background:#9a86ff;border-top:.7cqw solid var(--ink);display:grid;grid-template-columns:1fr 2.4fr 1fr;gap:3cqw}
+.keys span{height:15cqw;border-radius:2.6cqw;border:.7cqw solid var(--ink);box-shadow:0 1.4cqw 0 var(--ink);display:grid;place-items:center;font:4cqw "Rubik Mono One",sans-serif;background:var(--pink);text-shadow:0 .5cqw 0 var(--ink)}
+.keys span:first-child{background:var(--teal)}.keys span:last-child{background:#f6a507}
+#fx,#snow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#snow{opacity:0;mix-blend-mode:screen}
+#fx>*{position:absolute}
+.osd{font:9cqw "Rubik Mono One",sans-serif;left:7cqw;bottom:41cqw;text-shadow:.6cqw .6cqw 0 #000}
+.big{left:0;right:0;text-align:center;font:11cqw/1.05 "Rubik Mono One",sans-serif;text-shadow:0 1.4cqw 0 var(--ink)}
+.dim{inset:0;background:#160a4a}
+.tvrow{display:flex;gap:10px;margin-top:20px}.tvrow button{flex:1;background:var(--teal);color:var(--ink);font-weight:700}
+#now{min-height:3em;margin:12px 0 0}
+</style>
+<section id="tv" aria-label="Sample game screen">
+<div id="stage"><div class="pic">
+<div class="hud"><span>1/10</span><span>$100M</span></div>
+<div class="plot">A weary astronaut plans one last robbery while teaching his kids to surf.</div>
+<div class="tiles"><i></i><i></i><i></i><i></i><b></b><i></i><i></i><i></i></div>
+<div class="keys"><span>◀◀</span><span>Guess</span><span>▶▶</span></div>
+</div><div id="fx"></div><canvas id="snow" width="90" height="150"></canvas></div>
+<div class="tvrow"><button id="again">Play it again</button><button id="mute" aria-pressed="false">Sound is on</button></div>
+<p id="now" aria-live="polite">Pick a tape from the shelf. The plot and film names here are made up.</p>
+</section>
+<style>
+h1{font-size:clamp(30px,5vw,46px)}
+.lead{max-width:56ch;margin:10px 0 18px}
+#shelf{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+#shelf li{display:grid;grid-template-columns:minmax(0,1fr) auto;border:3px solid var(--ink);border-radius:12px;overflow:hidden;background:#15123a}
+.spine{border:0;border-radius:0;text-align:left;padding:12px 14px;color:var(--ink);background:var(--c)}
+.spine .d{display:block;font-size:17px}
+.spine small{font-size:15px;line-height:1.35;display:block;margin-top:5px;font-weight:600}
+.spine:hover{filter:brightness(1.08)}
+.pick{display:grid;grid-template-rows:repeat(3,1fr);width:84px}
+.pick button{border:0;border-radius:0;background:none;font-size:14px;font-weight:700;border-left:3px solid var(--ink)}
+.pick button[aria-pressed=true]{background:#fff;color:var(--ink)}
+.says{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-top:3px solid var(--ink)}.says button{background:#ffd84d;color:#1c1d21;font-weight:700;font-size:15px;padding:4px 12px}
+#copy{width:100%;margin-top:16px;background:var(--gold);color:var(--ink);font-weight:700;font-size:18px;min-height:54px}
+#out{width:100%;margin-top:10px;min-height:150px;padding:10px;font:16px/1.4 Outfit,sans-serif;border-radius:10px;border:2px solid var(--ink);background:#fff;color:var(--ink)}
+</style>
+<section><h1>Effects lab</h1>
+<p class="lead">Thirteen effects for PlotMix, plus two bigger ideas at the end: a new home page and a new play screen. Tap one to watch it with sound, then mark it.</p>
+<ul id="shelf"></ul>
+<button id="copy">Copy my picks</button>
+<textarea id="out" hidden readonly aria-label="Your picks"></textarea>
+</section></main>
+<script>{
+const $=i=>document.getElementById(i),stage=$('stage'),pic=stage.querySelector('.pic'),fx=$('fx'),snow=$('snow'),calm=matchMedia('(prefers-reduced-motion:reduce)');
+// ---------- 3D props (props.js): built once, then reused ----------
+const gl=document.createElement('canvas');gl.style.cssText='position:absolute;inset:0;width:100%;height:100%';
+const lib=(async()=>{const P={...await import('./props.js'),...await import('./stage.js'),...await import('./shop.js')};await Promise.all(['100px "Rubik Mono One"','100px "Permanent Marker"','600 40px Outfit'].map(f=>document.fonts.load(f).catch(()=>{})));const st=P.studio(gl);return{P,st,sets:{}}})();lib.catch(e=>console.warn('3D unavailable',e));
+const cam=(P,z,y=0)=>{const c=new P.T.PerspectiveCamera(30,.6,1,200);c.position.set(0,y,z);c.lookAt(0,0,0);return c};
+// Runs pose(t) every frame for `secs`; with reduced motion it shows only the final pose.
+const roll=(L,S,secs,pose,r)=>{const b=stage.getBoundingClientRect();L.st.size(b.width,b.height);S.cam.aspect=b.width/b.height;S.cam.updateProjectionMatrix();const draw=t=>{pose(t);L.st.r.render(S.scene,S.cam)};
+  if(window.__hold!=null){draw(window.__hold);return new Promise(()=>{})}if(calm.matches){draw(secs);return Promise.resolve()}
+  return new Promise((ok,no)=>{const t0=performance.now();(function f(n){if(r!==run)return no('stop');const t=Math.max(0,(n-t0)/1000);draw(Math.min(t,secs));t<secs?requestAnimationFrame(f):ok()})(t0)})};
+const glow=(a,b)=>add('','',`inset:0;background:radial-gradient(90% 55% at 50% 45%,${a},${b} 75%)`);
+// ---------- sound: everything is generated here, no recordings ----------
+let ac,master,muted=false;
+const audio=()=>{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.5;master.connect(ac.destination)}ac.resume()};
+let live=[];
+const env=(t,d,v)=>{const g=ac.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+d);g.connect(master);return g};
+const tone=(f,at,d,type='square',v=.2,to)=>{const t=ac.currentTime+at,o=ac.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);o.connect(env(t,d,v));o.start(t);o.stop(t+d+.02);live.push(o)};
+const hiss=(at,d,f,v=.3,to,type='bandpass')=>{const t=ac.currentTime+at,n=ac.sampleRate*d|0,b=ac.createBuffer(1,n,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=Math.random()*2-1;const s=ac.createBufferSource(),q=ac.createBiquadFilter();s.buffer=b;q.type=type;q.frequency.setValueAtTime(f,t);if(to)q.frequency.exponentialRampToValueAtTime(to,t+d);s.connect(q);q.connect(env(t,d,v));s.start(t);live.push(s)};
+const clunk=(at,v=.6)=>{tone(120,at,.14,'sine',v,45);hiss(at,.05,1800,v*.6)};
+const chord=(at,fs)=>fs.forEach((f,i)=>tone(f,at+i*.06,.7,'sawtooth',.09));
+// ---------- animation helpers ----------
+let run=0;
+const wait=(ms,r)=>new Promise((ok,no)=>setTimeout(()=>r===run?ok():no('stop'),ms));
+const go=(el,k,ms,o={})=>el.animate(k,{duration:calm.matches?1:ms,fill:'both',easing:'ease-out',...o});
+const add=(cls,html='',css='')=>{const e=document.createElement('div');e.className=cls;e.innerHTML=html;e.style.cssText=css;fx.append(e);return e};
+const static_=(ms,op=.55)=>{if(calm.matches)return;const g=snow.getContext('2d'),m=g.createImageData(90,150),r=run,end=performance.now()+ms;snow.style.opacity=op;(function f(t){if(r!==run||t>end){snow.style.opacity=0;return}for(let i=0;i<m.data.length;i+=4){const v=Math.random()*150;m.data[i]=m.data[i+1]=m.data[i+2]=v;m.data[i+3]=255}g.putImageData(m,0,0);requestAnimationFrame(f)})(performance.now())};
+const burst=(x,y,n=26)=>{if(calm.matches)return;const c=['#ffd84d','#16c1e6','#f864ac','#fff'];for(let i=0;i<n;i++){const e=add('','',`left:${x}%;top:${y}%;width:3cqw;height:${2+i%3*2}cqw;background:${c[i%4]}`),a=i/n*6.283,d=70+i%5*28;go(e,[{transform:'none',opacity:1},{transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d+50}px) rotate(${i*70}deg)`,opacity:0}],900+i%4*160)}};
+const shake=(ms=350)=>calm.matches||go(pic,[0,-7,6,-5,3,0].map(x=>({transform:`translate(${x}px,${-x/2}px)`})),ms,{fill:'none'});
+// Slices of the picture slide sideways, the way a worn tape loses tracking.
+const slices=(ms,n=7)=>{if(calm.matches)return;for(let i=0;i<n;i++){const c=pic.cloneNode(true),a=i*100/n;c.style.clipPath=`inset(${a}% 0 ${100-a-100/n}% 0)`;if(i%3===1)c.style.filter='hue-rotate(70deg) saturate(1.6)';fx.append(c);go(c,[0,1,-1,.6,-.4,0].map((k,j)=>({transform:`translateX(${k*(14+i*37%30)*(j%2?1:-1)}px)`})),ms,{easing:'steps(9)'}).finished.then(()=>c.remove()).catch(()=>{})}};
+// ---------- sticker lines: top and bottom curve around the rim, mid sits big in the centre ----------
+const SAY=[{t:'No late fees!',mid:['NO LATE','FEES!']},{t:'Certified film nerd',top:'CERTIFIED',mid:['FILM','NERD']},{t:'Seen it 47 times',top:'SEEN IT',mid:['47'],bot:'TIMES'},{t:'Go outside sometime',mid:['GO','OUTSIDE'],bot:'SOMETIME'},{t:'Lives at the video store',top:'LIVES AT THE',mid:['VIDEO','STORE']}];
+let say=0;
+const vhs=(ms,rev,r)=>{if(calm.matches)return wait(200,r);const N=11,wrap=add('','','inset:0;overflow:hidden;background:#000'),ghost=(f,b)=>{const c=pic.cloneNode(true);c.style.cssText=`filter:${f};mix-blend-mode:${b}`;return c},sl=[];
+  for(let i=0;i<N;i++){const s=document.createElement('div'),a=i*100/N;s.style.cssText=`position:absolute;inset:0;clip-path:inset(${a}% 0 ${Math.max(0,100-a-100/N-.3)}% 0)`;const b=pic.cloneNode(true),c=ghost('sepia(1) saturate(9) hue-rotate(290deg) brightness(.55)','screen'),d=ghost('sepia(1) saturate(9) hue-rotate(130deg) brightness(.5)','screen');s.append(b,c,d);wrap.append(s);sl.push([b,c,d])}
+  const cv=document.createElement('canvas');cv.width=200;cv.height=340;cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:screen';const sc=document.createElement('div');sc.style.cssText='position:absolute;inset:0;background:repeating-linear-gradient(rgba(0,0,0,.22) 0 1px,transparent 1px 3px)';wrap.append(cv,sc);
+  const g=cv.getContext('2d'),t0=performance.now(),W=stage.clientWidth;let last=-1;return new Promise((ok,no)=>{(function f(n){if(r!==run)return no('stop');const t=(n-t0)/ms;if(t>=1){wrap.remove();return ok()}const fr=(n-t0)/42|0;if(fr!==last){last=fr;const p=Math.min(1,t*7,(1-t)*(rev?6:2.2));
+    sl.forEach(([b,c,d],i)=>{const wob=Math.sin(i*1.9+fr*.9)*.5+Math.sin(i*4.7-fr*1.7)*.5,big=(i*7+fr*3)%11<2?1:.18,x=wob*W*.2*big*p+(i===N-1?W*.12*p:0),y=rev?((fr*37)%100)*p:0;b.style.transform=`translate(${x}px,${y}%)`;c.style.transform=`translate(${x+W*.022*p}px,${y}%)`;d.style.transform=`translate(${x-W*.022*p}px,${y}%)`});
+    g.clearRect(0,0,200,340);const bars=rev?4:2;for(let k=0;k<bars;k++){const y0=((k*340/bars+fr*(rev?-23:17))%340+340)%340,h=rev?20:34;for(let y=0;y<h;y++){const e=Math.sin(y/h*3.14);let x=0;while(x<200){const l=1+Math.random()*Math.random()*46;g.fillStyle=`rgba(255,255,255,${Math.random()*e*.95*p})`;if(Math.random()<.5)g.fillRect(x,(y0+y)%340,l,1);x+=l}}}
+    for(let i=0;i<60;i++){g.fillStyle=`rgba(255,255,255,${Math.random()*.5*p})`;g.fillRect(Math.random()*200,Math.random()*340,2+Math.random()*16,1)}for(let y=322;y<340;y++)for(let x=0;x<200;x+=3){g.fillStyle=`rgba(255,255,255,${Math.random()*.7*p})`;g.fillRect(x,y,3,1)}}requestAnimationFrame(f)})(t0)})};
+// ---------- the effects ----------
+const FX=[
+{id:'Mix tape',c:'#ffd84d',when:'When you solve a card',what:'Two tapes reel their films into a blank third one, which becomes the mix tape.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,V=P.T.Vector3;
+  const M=sets.mix3??=(()=>{const scene=st.make(.8),A=P.tape({label:P.filmLabel(['MOON','HEIST'],'#16c1e6','#5b4ae6'),side:'MOON HEIST'}),B=P.tape({label:P.filmLabel(['BEACH','DAD'],'#f864ac','#f6a507'),side:'BEACH DAD'}),C=P.tape({label:P.blankLabel(),side:'MIX TAPE',flap:1}),
+    F=P.film(2,220,[['#0e1a5e','#5b4ae6'],['#0a7fa8','#7be6ff'],['#0b3a86','#16c1e6'],['#101445','#8f7bfd']]),H=P.film(2,220,[['#ff7a3d','#ffd84d'],['#c2185b','#ff9ccb'],['#e8344e','#ffb35c'],['#8a1060','#f864ac']]),spark=new P.T.PointLight(0xffe2a0,0,0,2);scene.add(A,B,C,F,H,spark);return{scene,cam:cam(P,64),A,B,C,F,H,spark,own:P.blankLabel(),mix:P.mixLabel('MOON DAD')}})();
+  const{A,B,C,F,H}=M,{seg,smooth,out,inn,back,lerp,PI}=P,v=(x,y,z)=>new V(x,y,z);
+  const pose=t=>{const sw=Math.sin(t*1.6)*.05,k=smooth(seg(t,.95,3.05)),run=smooth(seg(t,.7,3.25))*105,gone=inn(seg(t,3.15,3.9)),c=smooth(seg(t,3.1,4)),hit=Math.max(0,1-Math.abs(t-4.05)/.22),R=(p,q)=>Math.sqrt(lerp(p*p,q*q,k));
+    [[A,-1,0],[B,1,.1]].forEach(([Q,s,d])=>{const a=back(seg(t,d,.65+d));Q.position.set(s*(lerp(26,4.95,a)+gone*14),lerp(20,10.2,a)+gone*7+.25*Math.sin(t*2+s),lerp(14,0,a)-gone*60);Q.rotation.set(.16+gone*4,-s*(.3+(1-a)*2.2)+sw,-s*(.13+gone*2.4));Q.scale.setScalar(.53);Q.visible=t<3.9;Q.userData.reels(R(3.9,1.6),R(3.7,1.55),-s*run*.35);Q.userData.open(smooth(seg(t,.6,.85)));Q.updateMatrixWorld()});
+    const u=back(seg(t,.2,.85));C.position.set(0,lerp(lerp(-30,-9.2,u),2.6,c),lerp(0,7+hit*3,c));C.rotation.set(lerp(-.22,-.04,c),lerp(sw,-.16+sw*2.5,c)+c*PI*2,lerp(.02,-.07,c));C.scale.setScalar(.84);C.userData.setLabel(c>.4?M.mix:M.own);C.userData.reels(R(1.5,3.9),R(1.5,3.7),run*.32);C.userData.open(.3*smooth(seg(t,.7,.95))*(1-smooth(seg(t,3.2,3.4))));C.updateMatrixWorld();
+    const h0=inn(seg(t,2.75,3.2)),h1=out(seg(t,.72,1.35));[[A,F,-1,0],[B,H,1,1.7]].forEach(([Q,W,s,o])=>{const w=t*3+o;W.userData.set([Q.localToWorld(v(s*2,-3.7,.2)),Q.localToWorld(v(s*3,-6.8,2)),v(s*(8.2+.4*Math.sin(w)),2.6,6.5),v(s*(3+.6*Math.sin(w+1)),.3+.5*Math.sin(w+2),10.5),v(s*(.9+.5*Math.sin(w+2)),-1.9,7.5),v(s*(4.4+.4*Math.sin(w+3)),-3.4,4.5),C.localToWorld(v(s*4.6,6.2,2)),C.localToWorld(v(s*4.4,3.7,.2))],h0,h1,run+o*9,q=>.3*Math.sin(q*7-t*3+o))});
+    M.spark.position.set(0,-2,13);M.spark.intensity=260*seg(t,.9,1.2)*(1-seg(t,3,3.3))+2600*hit};
+  glow('#6a45ff','#140a3c');fx.append(gl);const film=roll(L,M,6.4,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  hiss(0,.35,500,.3,2500);clunk(.42,.35);clunk(.52,.35);clunk(.7,.45);hiss(.75,.25,3000,.3);tone(95,.75,2.4,'sawtooth',.05,620);tone(142,.75,2.4,'sawtooth',.03,930);for(let i=0;i<40;i++)hiss(.8+2.3*(i/40)**.8,.025,i%2?3200:4300,.18);hiss(3.1,.6,700,.3,2600);
+  await wait(calm.matches?0:4020,r);clunk(0,.9);chord(.03,[262,330,392,523,659]);burst(50,42,34);go(add('','','inset:0;background:#fff'),[{opacity:.55},{opacity:0}],320);
+  go(add('big','MOON DAD','top:67%;color:#fff;font-size:12cqw'),[{transform:'scale(2.2)',opacity:0},{transform:'none',opacity:1}],240,{delay:160});go(add('big','SOLVED!','top:77%;color:#ffd84d;font-size:8cqw'),[{opacity:0},{opacity:1}],200,{delay:460});await film;await wait(500,r)}},
+{id:'Tape in',c:'#16c1e6',when:'When a run starts',what:'A tape slides into the player, the old TV wakes up, and it pulls you in.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,smooth,out,inn,back,lerp,PI}=P;
+  const M=sets.vcr??=(()=>{const scene=st.make(),V=P.player(),A=P.tape({label:P.filmLabel(['PLOT','MIX'],'#16c1e6','#f864ac'),side:'PLOTMIX',flap:1});V.scale.setScalar(.75);const tv=P.telly(),sh=P.shelf();tv.scale.setScalar(.72);tv.position.set(0,6.7,-2);sh.position.set(0,-12.3,-6);scene.add(V,A,tv,sh);return{scene,cam:cam(P,64,3),V,A,tv,last:''}})();
+  const pose=t=>{const f=back(seg(t,0,.7)),l=smooth(seg(t,.95,1.5)),push=smooth(seg(t,1.5,1.95)),pull=inn(seg(t,2.05,2.4)),z=smooth(seg(t,2.75,3.45)),jolt=t>2.4?Math.exp(-(t-2.4)*16)*Math.sin((t-2.4)*70)*.35:0;
+    M.A.scale.setScalar(.76);const sy=-7.2+1.9*.75;
+    M.A.position.set(0,lerp(lerp(26,3,f),sy,l),lerp(17,11,l)-push*6-pull*9.6);M.A.rotation.set(lerp(-.1+(1-f)*-1.5,-PI/2,l),lerp(-.22+(1-f)*2,0,l),lerp(-.05,0,l));M.A.visible=t<2.62;M.A.userData.reels(3.7,1.8,0);
+    M.V.userData.door(seg(t,1.45,1.7)*(1-smooth(seg(t,2.4,2.55))));M.V.position.y=-7.2+jolt;M.tv.position.y=6.7+jolt*.6;const d=t<2?'12:00':t<2.42?'LOAD':'PLAY';if(d!==M.last)M.V.userData.show(M.last=d,d==='PLAY'?'0:00:01':'');
+    M.tv.userData.screen(t>=2.6,t*30|0);M.tv.userData.light.color.set(t<2.6?0x3f6bff:0xcfd8ff);M.tv.userData.light.intensity=t<2.6?420:620+120*Math.sin(t*17);
+    M.cam.position.set(0,lerp(3,7.8,z),lerp(64,9,z));M.cam.lookAt(0,lerp(.6,7.8,z),0)};
+  glow('#4a35c4','#0d0726');fx.append(gl);const film=roll(L,M,3.45,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  hiss(.05,.35,700,.25);hiss(1.5,.4,420,.3,900);tone(70,2.02,.4,'sawtooth',.12,120);clunk(2.4,.9);clunk(2.55,.4);tone(55,2.6,.8,'sawtooth',.08,140);tone(880,2.45,.08,'square',.08);
+  await film;fx.innerHTML='';static_(650,.9);hiss(0,.65,3000,.28,5000);slices(750);add('osd','PLAY ▶');
+  await wait(850,r);tone(880,0,.09,'square',.1);await wait(900,r)}},
+{id:'Curtains',c:'#ff6b7f',when:'When the Daily opens',what:'Heavy velvet sweeps open, trailing and swinging like real cloth.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,smooth,inn,lerp}=P;
+  const M=sets.cur??=(()=>{const scene=st.make(0),C=P.curtains(),sp=new P.T.SpotLight(0xffe7c0,5200,0,.36,.7,2);sp.position.set(-10,22,44);sp.castShadow=true;scene.add(C,sp,sp.target);return{scene,cam:cam(P,62),C,sp}})();
+  const pose=t=>{const a=smooth(seg(t,0,.8)),e=inn(seg(t,2.3,3.2));M.C.userData.pose(v=>{const q=seg(t-v*v*.38,.9,2.35);return smooth(q)+.05*Math.sin(q*9)*(1-q)*q*4},t);M.C.userData.top.position.y=16.4+14*inn(seg(t,2.2,3.1));M.C.scale.x=lerp(1,1.4,e);M.sp.target.position.set(lerp(-9,2,a),lerp(5,-2,a),0);M.sp.intensity=lerp(5200,1500,seg(t,1,2.2))};
+  fx.append(gl);const film=roll(L,M,3.3,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  for(let i=0;i<14;i++)hiss(.05+i*.055,.05,900,.13+i*.012);clunk(.86,.5);hiss(.95,1.5,420,.4,1300);chord(1.5,[262,330,392,523,784]);await film}},
+{id:'Right guess',c:'#ffb02e',when:'When you get a film right',what:'A lit-up cinema sign drops in and popcorn erupts at the screen.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,out,inn,lerp}=P;
+  const M=sets.mar??=(()=>{const scene=st.make(),S=P.marquee(),K=P.popcorn();scene.add(S,K);return{scene,cam:cam(P,62),S,K}})();
+  const pose=t=>{const n=t-.32,d=seg(t,0,.32),b=n>0?Math.exp(-n*5)*Math.cos(n*17)*1.6:0,e=inn(seg(t,2.5,2.9));M.S.position.set(0,lerp(28,5.4,inn(d))-b+e*30,0);M.S.rotation.set(n>0?Math.exp(-n*2.4)*Math.sin(n*11)*.3:.35*(1-d),.1*Math.sin(t*2),n>0?.05*Math.exp(-n*2)*Math.sin(n*9):0);M.S.userData.lit(seg(t,.4,.55),t);M.K.userData.pose(t-.36)};
+  go(add('dim'),[{opacity:0},{opacity:.72}],180);fx.append(gl);const film=roll(L,M,2.9,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  hiss(0,.32,1800,.2,500);clunk(.32,.9);tone(240,.34,.3,'triangle',.12,190);for(let i=0;i<20;i++)hiss(.4+Math.sqrt(i/20)*1.1+(i%3)*.02,.03,1500+i*110,.32);chord(.45,[523,659,784,1047]);await wait(calm.matches?0:320,r);shake(260);await film}},
+{id:'Tomato',c:'#ff7a5c',when:'On the third wrong guess',what:'A tomato flies at the glass, bursts, and slowly runs down the screen.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,inn,lerp}=P;
+  const M=sets.tom??=(()=>{const scene=st.make(0),A=P.tomato(),S=P.splat();S.scale.set(19.9,33.2,1);scene.add(A,S);return{scene,cam:cam(P,62),A,S}})();
+  const pose=t=>{const k=seg(t,0,.42),q=inn(k)*.6+k*.4;M.A.visible=t<.42;M.A.position.set(lerp(11,0,k),lerp(-17,5,k)+7*Math.sin(k*3.14),lerp(-60,34,q));M.A.rotation.set(.9+Math.sin(t*9)*.5,t*9,.5-t*2);M.S.visible=t>=.42;M.S.userData.u.t.value=Math.max(0,t-.42);M.S.userData.u.fade.value=calm.matches?1:1-seg(t,3.2,3.8)};
+  fx.append(gl);const film=roll(L,M,3.8,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  tone(900,0,.4,'sine',.07,300);await wait(calm.matches?0:420,r);hiss(0,.16,700,.9,240,'lowpass');hiss(.02,.3,2200,.4,600);tone(95,0,.2,'sine',.7,40);[.1,.18,.3,.42].forEach(d=>hiss(d,.05,1100,.18));shake(420);tone(150,.35,.7,'sawtooth',.07,105);tone(140,.38,.7,'sawtooth',.07,98);await film;await wait(calm.matches?1500:0,r)}},
+{id:'Rewind',c:'#f864ac',when:'When you tap Rewind',what:'The picture tears like a real tape in fast reverse, with colour bleed, noise bars and a spinning counter.',async play(r){
+  const o=add('osd','◀◀ REW'),n=add('osd','0:45:00','bottom:29cqw;color:#ffd84d'),q=vhs(1450,1,r);o.style.zIndex=n.style.zIndex=5;const s0=performance.now();
+  clunk(0,.5);tone(180,.05,1.35,'sawtooth',.07,1500);tone(90,.05,1.35,'square',.03,740);hiss(.05,1.35,1200,.2,5200);for(let i=0;i<26;i++)hiss(.1+1.25*Math.sqrt(i/26),.02,5200,.14);
+  while(performance.now()-s0<1430){const s=Math.max(0,2700*(1-(performance.now()-s0)/1400))|0;n.textContent=`0:${String(s/60|0).padStart(2,0)}:${String(s%60).padStart(2,0)}`;await wait(33,r)}await q;
+  n.textContent='0:00:00';clunk(0,.8);clunk(.12,.4);o.textContent='PLAY ▶';await wait(900,r)}},
+{id:'Bad tracking',c:'#ff8a3d',when:'When a guess is wrong',what:'A sharp tape glitch rips through the picture, and money drops off the budget.',async play(r){
+  vhs(620,0,r).catch(()=>{});shake(300);hiss(0,.4,2200,.42,500);tone(160,0,.45,'sawtooth',.18,58);tone(83,.02,.4,'square',.08,40);
+  const m=add('big','−$10M','top:50%;color:#ff4460;font-size:17cqw;z-index:6;-webkit-text-stroke:1.4cqw #1c1d21;paint-order:stroke fill');go(m,[{transform:'scale(2.6) rotate(-9deg)',opacity:0},{transform:'scale(.92) rotate(-5deg)',opacity:1,offset:.12},{transform:'scale(1) rotate(-4deg)',opacity:1,offset:.2},{transform:'rotate(-4deg)',opacity:1,offset:.62},{transform:'translateY(260%) rotate(14deg)',opacity:0}],1700,{easing:'ease-in'});clunk(.18,.6);await wait(1750,r)}},
+{id:'TV off',c:'#b9a7ff',when:'When the budget hits $0, or you quit',what:'The camera pulls back: your game was on an old TV all along. Then it clicks off.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,smooth,inn,lerp}=P;
+  const M=sets.off??=(()=>{const scene=st.make(.6),tv=P.telly(),V=P.player(),sh=P.shelf(),w=P.bricks(60,60);tv.scale.setScalar(.72);tv.position.set(0,6.7,-2);V.scale.setScalar(.75);V.position.y=-7.2;V.userData.show('PLAY','1:45:00');sh.position.set(0,-12.3,-6);w.position.z=-20;scene.add(tv,V,sh,w);return{scene,cam:cam(P,64,3),tv,V,st:''}})();
+  // The live game picture is shrunk onto the glass, so this works over any screen of the real game.
+  const pose=t=>{const k=smooth(seg(t,0,1.15)),z=lerp(17,64,k),d=t>1.6;M.cam.position.set(0,lerp(7.78,3,k),z);M.cam.lookAt(0,lerp(7.78,.6,k),0);M.cam.updateMatrixWorld();M.tv.userData.screen(false,0);
+    const a=new P.T.Vector3(-10.5,9.1,-1.6),b=new P.T.Vector3(10.5,-6.1,-1.6);M.tv.updateMatrixWorld();M.tv.localToWorld(a).project(M.cam);M.tv.localToWorld(b).project(M.cam);const x=(a.x+1)*50,y=(1-a.y)*50,w=(b.x-a.x)*50,h=(a.y-b.y)*50,q=seg(t,1.6,1.78),e=seg(t,1.78,2.02),fade=seg(t,2.1,2.9);
+    M.glass.style.cssText=`position:absolute;left:${x}%;top:${y}%;width:${w}%;height:${h}%;overflow:hidden;border-radius:${lerp(9,5,k)}%/${lerp(12,7,k)}%;background:${d?'#040308':'repeating-conic-gradient(#6f60f5 0 25%,#5b4ae6 0 50%) 0 0/8px 8px'}`;
+    const s=h/100;M.shot.style.cssText=`position:absolute;left:50%;top:50%;width:${100/w*100}%;height:${100/h*100}%;transform:translate(-50%,-50%) scale(${lerp(1,s*1.02,k)});visibility:${d?'hidden':'visible'}`;
+    M.beam.style.cssText=`position:absolute;left:50%;top:50%;width:${lerp(100,1.6,inn(e))}%;height:${lerp(100,.9,out3(q))}%;transform:translate(-50%,-50%);background:#fff;border-radius:${e*50}%;box-shadow:0 0 ${lerp(30,9,e)}px ${lerp(9,4,e)}px #a9d8ff;opacity:${d?1-fade:0}`;
+    M.tv.userData.light.intensity=d?Math.max(0,260*(1-seg(t,1.6,2.3))):420;const n=t>1.62?'OFF':'PLAY';if(n!==M.st)M.V.userData.show(M.st=n,n==='PLAY'?'1:45:00':'')},out3=k=>1-(1-k)**3;
+  const back=add('','','inset:0;background:#07040f');fx.append(gl);M.glass=add('');M.shot=pic.cloneNode(true);M.beam=document.createElement('div');M.glass.append(M.shot,M.beam);
+  const film=roll(L,M,3.7,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  hiss(0,1.1,300,.12,900);clunk(1.6,.7);tone(1500,1.62,.42,'sine',.16,60);tone(70,1.62,.45,'sine',.5,30);hiss(1.62,.1,3200,.3);for(let i=0;i<5;i++)hiss(2.2+i*.23+i*i*.02,.02,4200,.12);
+  await wait(calm.matches?0:2500,r);go(add('big','THAT\'S A WRAP','top:80%;font-size:8.4cqw'),[{opacity:0},{opacity:1}],350);await film;await wait(700,r)}},
+{id:'Hot streak',c:'#5ff0c8',when:'When you hit a solving streak',what:'Real glass neon on a brick wall buzzes, catches, and lights the whole room.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,smooth,out,lerp}=P;
+  const M=sets.neon??=(()=>{const scene=st.make(0),S=P.hotStreak();scene.children.filter(o=>o.isDirectionalLight).forEach(o=>o.intensity=.35);S.scale.setScalar(.92);S.position.y=-1;scene.add(S);return{scene,cam:cam(P,58),S}})();
+  const on=(t,a)=>{const q=t-a;return q<0?0:q<.09?.55:q<.42?.06:q<.5?.8:q<.86?.18:Math.min(1,.7+(q-.86)*2)*(1+.03*Math.sin(t*50))};
+  const pose=t=>{M.S.userData.lit(on(t,1.05),on(t,.45),on(t,.75),on(t,.1));const k=out(seg(t,0,2.4));M.cam.position.set(lerp(-9,0,k)+.8*Math.sin(t),lerp(-5,0,k),lerp(38,57,k));M.cam.lookAt(0,lerp(3,1,k),0)};
+  fx.append(gl);const film=roll(L,M,4.2,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  [.1,.45,.75,1.05,.6,.95,1.25,1.55].forEach(t=>{hiss(t,.06,5200,.26);tone(120,t,.1,'sawtooth',.13)});tone(120,1.2,2.8,'sawtooth',.035);tone(60,1.2,2.8,'sine',.12);chord(1.95,[392,494,587,784]);await wait(calm.matches?0:1950,r);burst(50,32,24);await film}},
+{id:'Countdown',c:'#e9d8b0',when:'When a Speed Run starts',what:'A worn film leader, with grain, hairs, scratches and a sweeping hand.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg}=P;const M=sets.lead??=(()=>{const scene=new P.T.Scene(),S=P.leader();S.scale.set(20.4,34,1);scene.add(S);return{scene,cam:cam(P,62),S}})();
+  const pose=t=>{const u=M.S.userData.u;u.t.value=t;u.n.value=Math.min(2,Math.floor(t/.85));u.p.value=t>=2.55?1:(t/.85)%1};
+  add('','','inset:0;background:#000');fx.append(gl);const film=roll(L,M,2.55,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  [0,.85,1.7].forEach(t=>tone(1000,t,.09,'sine',.3));for(let i=0;i<46;i++)hiss(i*.055,.018,1500,.13);await film;tone(1500,0,.28,'sine',.3);fx.innerHTML='';go(add('','','inset:0;background:#fff'),[{opacity:.6},{opacity:0}],300);go(add('big','ACTION!','top:42%;color:#ffd84d;font-size:15cqw;-webkit-text-stroke:1.4cqw #1c1d21;paint-order:stroke fill'),[{transform:'scale(2.4)',opacity:0},{transform:'none',opacity:1}],220);await wait(900,r)}},
+{id:'Clapperboard',c:'#ffffff',when:'When each new card starts',what:'A chalked slate swings in, snaps shut with a puff of dust, and gets out of the way.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,smooth,inn,back,lerp}=P;
+  const M=sets.clap??=(()=>{const scene=st.make(.7),S=P.slate(),n=70,dust=new P.T.InstancedMesh(new P.T.SphereGeometry(.09,8,6),new P.T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75}),n);dust.frustumCulled=false;scene.add(S,dust);const D=Array.from({length:n},(_,i)=>({x:-7+14*i/n,vx:(Math.random()-.5)*9,vy:(Math.random()-.25)*10,vz:3+Math.random()*12,s:.4+Math.random()*1.3}));return{scene,cam:cam(P,62),S,dust,D,o:new P.T.Object3D()}})();
+  const pose=t=>{const a=back(seg(t,0,.42)),e=inn(seg(t,1.55,1.95)),h=t>.86?Math.exp(-(t-.86)*13)*Math.sin((t-.86)*52)*.5:0;M.S.position.set(lerp(-24,0,a)+e*4,1.5+h-e*34,4);M.S.rotation.set(-.1+e*1.2,lerp(1.3,.16,a)+.05*Math.sin(t*3),lerp(.7,-.06,a)+h*.05-e*.7);M.S.scale.setScalar(1.02);M.S.userData.open(t<.72?smooth(seg(t,.25,.6)):1-inn(seg(t,.72,.86)));
+    const q=t-.86;M.D.forEach((d,i)=>{M.o.position.set(d.x+d.vx*q,7.6+d.vy*q-7*q*q,5+d.vz*q);M.o.scale.setScalar(q<0?.0001:d.s*Math.max(0,1-q*1.3));M.o.updateMatrix();M.dust.setMatrixAt(i,M.o.matrix)});M.dust.instanceMatrix.needsUpdate=true};
+  go(add('dim'),[{opacity:0},{opacity:.45}],180);fx.append(gl);const film=roll(L,M,1.95,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  hiss(0,.3,700,.22,2200);tone(300,.3,.25,'triangle',.05,520);hiss(.86,.07,1900,1);hiss(.86,.03,4200,.8);tone(420,.86,.06,'square',.35,160);hiss(1.55,.35,1800,.16,500);await wait(calm.matches?0:860,r);shake(180);await film}},
+{id:'Badge',c:'#ffc93d',when:'When you earn a badge',what:'A solid gold film reel spins up out of the light on silk ribbons.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,out,lerp,PI}=P;const M=sets.bad??=(()=>{const scene=st.make(.5),S=P.reelBadge();scene.add(S);return{scene,cam:cam(P,60),S}})();
+  const pose=t=>{const k=out(seg(t,0,1.35));M.S.position.set(0,lerp(-26,4.6,out(seg(t,0,.7))),0);M.S.scale.setScalar(lerp(.5,1.08,k));M.S.userData.coin.rotation.y=(1-k)*PI*7+.42*Math.sin(t*1.7);M.S.rotation.set(.06*Math.sin(t*2),.12*Math.sin(t*1.7),.03*Math.sin(t*2.3))};
+  add('','','inset:0;background:radial-gradient(circle at 50% 40%,#8a63ff,#1a0d4a 78%)');const rays=add('','','left:-60%;top:-13%;width:220%;aspect-ratio:1;border-radius:50%;background:repeating-conic-gradient(rgba(255,220,130,.3) 0 9deg,transparent 9deg 20deg);-webkit-mask:radial-gradient(#000,transparent 62%);mask:radial-gradient(#000,transparent 62%)');go(rays,[{transform:'scale(0)'},{transform:'scale(1) rotate(24deg)',offset:.25},{transform:'rotate(70deg)'}],4600,{easing:'linear'});
+  fx.append(gl);const film=roll(L,M,4.2,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;hiss(0,.7,400,.25,3200);for(let i=0;i<9;i++)tone(700+i*90,.08+i*.1+i*i*.006,.05,'triangle',.1);[523,659,784,1047,1319].forEach((f,i)=>tone(f,1.1+i*.09,.5,'triangle',.18));
+  await wait(calm.matches?0:1150,r);burst(50,37,30);go(add('big','DIRECTOR\'S CUT','top:71%;color:#ffd84d;font-size:8cqw;white-space:nowrap'),[{transform:'scale(2)',opacity:0},{transform:'none',opacity:1}],240);go(add('','Solved with no hints at all','left:0;right:0;top:78%;text-align:center;font:600 5.2cqw Outfit,sans-serif'),[{opacity:0},{opacity:1}],250,{delay:250});await film}},
+{id:'Perfect solve',c:'#ff6b6b',says:SAY,when:'When you solve with no hints and no wrong words',what:'The screen ticks off why you earned it, then a gold shop sticker gets slapped on. Tap a line below to try it.',async play(r){
+  // The reason comes first: heading, two ticks, then the sticker lands as the punchline.
+  go(add('dim'),[{opacity:0},{opacity:.8}],200);
+  go(add('big','PERFECT SOLVE!','top:65%;color:#ffd84d;font-size:7.4cqw;white-space:nowrap'),[{transform:'scale(1.8)',opacity:0},{transform:'none',opacity:1}],220);tone(523,0,.2,'triangle',.2);
+  for(const [t,y,f] of [['No hints',72,659],['No wrong words',78,784]]){await wait(380,r);go(add('',`<svg viewBox="0 0 24 24" width="7cqw" style="width:7cqw;flex:none"><circle cx="12" cy="12" r="11" fill="#5ff0c8" stroke="#1c1d21" stroke-width="2"/><path d="M6.500 12.500l4 4 7-8" fill="none" stroke="#1c1d21" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/></svg>${t}`,`left:22%;top:${y}%;display:flex;align-items:center;gap:3cqw;font:700 6cqw Outfit,sans-serif`),[{transform:'scale(1.5)',opacity:0},{transform:'none',opacity:1}],180);tone(f,0,.18,'triangle',.22)}
+  await wait(350,r);
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,smooth,out,lerp}=P;
+  const M=sets['seal'+say]??=(()=>{const scene=st.make(0),g=P.seal(SAY[say]),wall=new P.T.Mesh(new P.T.PlaneGeometry(60,60),new P.T.ShadowMaterial({opacity:.5}));wall.position.z=-.25;wall.receiveShadow=true;const tilt=new P.T.Group();tilt.add(g,wall);tilt.position.y=4.3;tilt.scale.setScalar(.94);scene.add(tilt);return{scene,cam:cam(P,58),g,tilt}})();
+  const pose=t=>{const k=smooth(seg(t,.08,.5)),q=t>.5?Math.exp(-(t-.5)*13)*Math.cos((t-.5)*34)*.07:0;M.g.userData.lay(k);M.g.position.z=(1-out(seg(t,0,.16)))*20;M.g.scale.setScalar(1+q);M.g.rotation.z=.12;
+    const a=t*1.5;M.tilt.rotation.set(-.1+.13*Math.sin(a+.6),.24*Math.sin(a-.9),0);M.g.userData.sheen(t<.6?-1:lerp(-.15,1.5,smooth(seg((t-.6)%2.300,0,1.1))))};
+  fx.append(gl);const film=roll(L,M,4.2,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;
+  hiss(.05,.4,2400,.22,5200);clunk(.48,.9);hiss(.48,.09,2600,.5);[1047,1319,1568,2093].forEach((f,i)=>tone(f,.66+i*.08,.35,'triangle',.18));await wait(calm.matches?0:480,r);shake();burst(50,36,22);await film;await wait(200,r)}},
+{id:'New home page',c:'#8ef0ff',when:'Concept',what:'The menu becomes the video shop: neon sign, shelves of tapes, and each game mode is a rental case.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,smooth,out,back,lerp}=P;const M=sets.home??=(()=>{const scene=st.make(.35),S=P.home();scene.add(S);return{scene,cam:cam(P,64),S}})();
+  const pose=t=>{const k=out(seg(t,0,1.6)),U=M.S.userData,f=t<.35?0:t<.45?.6:t<.75?.1:1;U.p.userData.lit(f);U.q.userData.lit(t<.6?0:t<.7?.6:t<1?.1:1);U.L[0].intensity=160*f;M.cam.position.set(lerp(-5,0,k)+.5*Math.sin(t*.7),lerp(4,0,k),lerp(92,64,k));M.cam.lookAt(0,0,0);
+    U.boxes.forEach((b,i)=>{const a=back(seg(t,.7+i*.16,1.3+i*.16)),tap=i===1?Math.max(0,1-Math.abs(t-5)/.45):0;b.position.z=lerp(-16,3,a)+smooth(tap)*7;b.position.x=0;b.rotation.y=(1-a)*1.2+.05*Math.sin(t*1.1+i*1.4);b.rotation.x=.03*Math.sin(t*1.3+i)});U.pop.rotation.y=t*.25};
+  add('','','inset:0;background:#0d0722');fx.append(gl);const film=roll(L,M,7,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;hiss(.35,.06,5200,.24);hiss(.6,.06,5200,.24);tone(120,.75,1.2,'sawtooth',.03);[.75,.91,1.07].forEach(t=>{hiss(t,.2,700,.2,1800);clunk(t+.4,.35)});tone(660,4.6,.1,'triangle',.2);tone(990,4.7,.2,'triangle',.2);await film;await wait(1500,r)}},
+{id:'New play screen',c:'#ffb3d6',when:'Concept',what:'The plot is the back of a rental case, letters slot onto a cinema rail, and the buttons are real player keys.',async play(r){
+  const L=await lib;if(r!==run)return;const{P,st,sets}=L,{seg,smooth,out,back,inn,lerp}=P;const M=sets.play??=(()=>{const scene=st.make(.35),S=P.play('A weary astronaut plans one last robbery while teaching his kids to surf.','MOON DAD');scene.add(S);return{scene,cam:cam(P,64),S}})();
+  const pose=t=>{const U=M.S.userData,a=back(seg(t,.1,.8)),press=Math.max(0,1-Math.abs(t-2.3)/.14);U.box.rotation.set(-.03,(1-a)*-2.6+.05*Math.sin(t*1.1),0);U.box.position.x=lerp(24,0,a);U.keys[1].position.z=.9-press*.85;U.tiles.forEach((o,i)=>{const d=back(seg(t,.7+i*.06,1.05+i*.06)),f=smooth(seg(t,2.45+i*.12,2.75+i*.12));o.t.position.y=lerp(-34,-4.45,d);o.t.rotation.y=(1-f)*Math.PI*0+Math.sin(f*Math.PI)*1.5;o.q.visible=f>.5;o.t.position.z=.45+Math.sin(f*Math.PI)*2.4});M.cam.position.set(.6*Math.sin(t*.7),0,64);M.cam.lookAt(0,0,0)};
+  add('','','inset:0;background:#0d0722');fx.append(gl);const film=roll(L,M,6,pose,r);film.catch(()=>{});if(window.__hold!=null)return film;hiss(.1,.5,600,.25,2000);clunk(.75,.4);for(let i=0;i<7;i++)clunk(1+i*.06,.22);clunk(2.3,.7);for(let i=0;i<8;i++){tone(520+i*62,2.6+i*.12,.12,'triangle',.18);hiss(2.6+i*.12,.03,2600,.2)}chord(3.6,[523,659,784,1047]);await film;await wait(1500,r)}}
+];
+let last=FX[0];
+const play=async f=>{const r=++run;last=f;audio();live.forEach(n=>{try{n.stop()}catch{}});live=[];stage.getAnimations({subtree:true}).forEach(a=>a.cancel());fx.innerHTML='';snow.style.opacity=0;
+  $('now').textContent=`${f.id}. ${f.when}: ${f.what[0].toLowerCase()+f.what.slice(1)}`;
+  if(innerWidth<=700)stage.scrollIntoView({block:'center',behavior:calm.matches?'auto':'smooth'});
+  try{await f.play(r);if(r===run)go(fx,[{opacity:1},{opacity:0}],250).finished.then(a=>{if(r===run){fx.innerHTML='';a.cancel()}}).catch(()=>{})}catch(e){if(e!=='stop')throw e}};
+// ---------- shelf and picks ----------
+let picks={};try{picks={...picks,...JSON.parse(localStorage.getItem('plotmix-fx-picks-3'))}}catch{}
+$('shelf').innerHTML=FX.map((f,i)=>`<li><button class="spine" id="play-${i}" style="--c:${f.c}"><span class="d">${f.id}</span><small>${f.when}. ${f.what}</small></button><div class="pick" role="group" aria-label="${f.id}">${['Love','Maybe','No'].map(v=>`<button data-i="${f.id}" data-v="${v}" aria-pressed="${picks[f.id]===v}">${v}</button>`).join('')}</div>${f.says?`<div class="says">${f.says.map((l,k)=>`<button data-say="${k}">${l.t}</button>`).join('')}</div>`:''}</li>`).join('');
+$('shelf').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.say){say=+b.dataset.say;play(FX.find(f=>f.says))}else if(b.dataset.v){picks[b.dataset.i]=picks[b.dataset.i]===b.dataset.v?undefined:b.dataset.v;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',picks[b.dataset.i]===x.dataset.v));try{localStorage.setItem('plotmix-fx-picks-3',JSON.stringify(picks))}catch{}}else play(FX[+b.id.slice(5)])};
+$('again').onclick=()=>play(last);
+$('mute').onclick=e=>{muted=!muted;if(master)master.gain.value=muted?0:.5;e.target.textContent=muted?'Sound is off':'Sound is on';e.target.setAttribute('aria-pressed',muted)};
+$('copy').onclick=async()=>{const t='PlotMix effects picks\n'+FX.map(f=>`${f.id}: ${picks[f.id]||'not marked'}`).join('\n');$('out').hidden=false;$('out').value=t;try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied. Paste it into our chat'}catch{$('out').select();$('copy').textContent='Select the text below and copy it'}};
+}</script></body></html>
