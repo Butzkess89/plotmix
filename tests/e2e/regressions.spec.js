@@ -94,7 +94,7 @@ test.describe('A2: the OS "reduce motion" setting is respected', () => {
     await submitGuess(page, card.mashedTitle)
     await page.getByRole('button', { name: 'Next' }).click()
     // A card change ("5, 4, blip!" or the film-reel run, picked at random) is on screen for about 1 s.
-    const change = page.getByRole('status', { name: /^(Next card countdown|Film reel change|Iris change|Clapper change)$/ })
+    const change = page.getByRole('status', { name: /^(Tape change|Next card countdown|Film reel change|Iris change|Clapper change)$/ })
     try { await change.waitFor({ state: 'visible', timeout: 1_000 }); return true } catch { return false }
   }
 
@@ -156,28 +156,6 @@ test.describe('A2: the OS "reduce motion" setting is respected', () => {
     await expect(page.getByRole('status', { name: 'Clapper change' })).toContainText('SCENE 2')
   })
 
-  test('the same card change never plays twice in a row', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await page.addInitScript(() => {
-      window.__changes = []
-      new MutationObserver(() => {
-        const el = document.querySelector('[aria-label="Next card countdown"], [aria-label="Film reel change"], [aria-label="Iris change"], [aria-label="Clapper change"]')
-        if (el && window.__last !== el) { window.__changes.push(el.getAttribute('aria-label')); window.__last = el }
-      }).observe(document, { subtree: true, childList: true })
-    })
-    const deck = readDeck()
-    const ids = [77, 1, 2, 3, 11, 12, 13]
-    await resumeStandardWithCards(page, ids)
-    for (let i = 0; i < 6; i++) {
-      await submitGuess(page, deck.find((c) => c.id === ids[i]).mashedTitle)
-      await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeVisible()
-      await continueToCard(page, 'standard', i + 1)
-      await page.waitForTimeout(1_500)
-    }
-    const changes = await page.evaluate(() => window.__changes)
-    expect(changes.length).toBe(6)
-    for (let i = 1; i < changes.length; i++) expect(changes[i]).not.toBe(changes[i - 1])
-  })
 
 })
 

@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test'
 import {
   openMenu, startMode, submitGuess, currentCard, pinDailyDate, resumeStandardWithCards, waitForSave, readDeck,
 } from './helpers.js'
+import { FREE_LINES, LOST_LINES } from '../../comboLines.js'
 
 const card77 = () => readDeck().find((c) => c.id === 77)
 async function finishDaily(page, { wrong = [] } = {}) {
@@ -29,38 +30,40 @@ test.describe('1. Blooper reel in the end credits', () => {
   })
 })
 
-test.describe('2. The audience', () => {
-  // Only the big moments (owner request 2026-10-26): not for ordinary wrong guesses.
-  test('stays quiet for an ordinary miss, then cheers the solve', async ({ page }) => {
+// The Combo replaced the crowd (owner decision 2026-12-29): the machine reacts instead.
+const screenSays = (page, lines) => expect(page.getByRole('status').filter({ hasText: new RegExp(lines.map((l) => l.replace(/[.?]/g, '\\$&')).join('|')) })).toBeVisible()
+test.describe('2. The machine reacts', () => {
+  test('chews on an ordinary miss, then gives both movies back', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'zzqxwrong')
-    await page.waitForTimeout(400)
-    await expect(page.getByRole('status', { name: /Audience/ })).toHaveCount(0)
+    await expect(page.locator('[data-combo-move="chew"]')).toBeAttached()
     await submitGuess(page, card77().mashedTitle)
-    await expect(page.getByRole('status', { name: 'Audience cheers' })).toBeAttached()
+    await expect(page.locator('[data-combo-move="spit"]')).toBeAttached()
+    await screenSays(page, FREE_LINES)
+    for (const m of card77().movies) await expect(page.locator('[data-tape]').filter({ hasText: new RegExp(`^${m}$`, 'i') })).toBeVisible()
   })
-  test('groans when a card is lost', async ({ page }) => {
+  test('swallows the movies when a card is lost', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     for (let i = 0; i < 10; i++) await submitGuess(page, `zzqxwrong${'abcdefghij'[i]}`)
-    await expect(page.getByRole('status', { name: 'Audience groans' })).toBeAttached()
+    await screenSays(page, LOST_LINES)
   })
-  test('stays home when the phone asks for less motion', async ({ page }) => {
+  test('does not move when the phone asks for less motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, card77().mashedTitle)
-    await page.waitForTimeout(300)
-    await expect(page.getByRole('status', { name: /Audience/ })).toHaveCount(0)
+    await screenSays(page, FREE_LINES)
+    await expect(page.locator('[data-combo-move]:not([data-combo-move="rest"])')).toHaveCount(0)
   })
 })
 
 test.describe('3. The usher', () => {
-  test('shines the flashlight after 30 seconds of doing nothing', async ({ page }) => {
+  test('the machine asks if you are still there after 30 seconds of doing nothing', async ({ page }) => {
     await page.clock.install()
     await resumeStandardWithCards(page, [77])
     await page.clock.runFor(20_000)
     await expect(page.getByRole('status', { name: 'Usher' })).toHaveCount(0)
     await page.clock.runFor(12_000)
-    await expect(page.getByRole('status', { name: 'Usher' })).toContainText("Psst… the film's started.")
+    await expect(page.getByRole('status', { name: 'Usher' })).toContainText('Still there?')
   })
   test('typing keeps the usher away', async ({ page }) => {
     await page.clock.install()
