@@ -249,10 +249,13 @@ export function ComboReceipt({ won, title, headline, sub, stamp, rows, dots, bon
     return () => { ro.disconnect(); onMeasure?.(0); };
   }, []);
   useEffect(() => { if (!reducedMotion) sfx.print?.(); }, []);
+  // Taps only count once it has finished printing: until then the buttons are still moving.
+  const [ready, setReady] = useState(!!reducedMotion);
+  useEffect(() => { if (ready) return; const id = setTimeout(() => setReady(true), 850); return () => clearTimeout(id); }, []);
   useEffect(() => { const h = (e) => { if (e.key === "Escape") { if (more) setMore(false); else onNext(); } }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [more, onNext]);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 300, display: "flex", justifyContent: "center", alignItems: "flex-end", overflow: "hidden" }}>
-      <div ref={box} style={{ width: "min(372px, calc(100vw - 20px))", maxHeight: "100dvh", overflowY: "auto", overflowX: "hidden", boxSizing: "border-box", padding: "20px 20px max(16px, env(safe-area-inset-bottom))", ...PAPER, WebkitMask: TORN, mask: TORN, fontFamily: VT, animation: reducedMotion ? "none" : "comboPrint 0.8s steps(9) both" }}>
+      <div ref={box} style={{ width: "min(372px, calc(100vw - 20px))", maxHeight: "100dvh", overflowY: "auto", overflowX: "hidden", boxSizing: "border-box", padding: "20px 20px max(16px, env(safe-area-inset-bottom))", ...PAPER, WebkitMask: TORN, mask: TORN, fontFamily: VT, pointerEvents: ready ? "auto" : "none", animation: reducedMotion ? "none" : "comboPrint 0.8s steps(9) both" }}>
         {more ? (<>
           <div style={{ fontSize: 28, lineHeight: 1, textAlign: "center" }}>THE CONNECTION</div>{rule}
           <p style={{ margin: "0 0 16px", fontFamily: "'Outfit',sans-serif", fontWeight: 500, fontSize: 16, lineHeight: 1.45 }}>{connection}</p>
