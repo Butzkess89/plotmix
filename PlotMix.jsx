@@ -2808,7 +2808,7 @@ function Onboarding({onDone, showClose=false, finalLabel="Let's Start", showSkip
   const CTA_W = 192;
 
   return (
-    <div style={{height:"100dvh",background:T.bg,display:"flex",justifyContent:"center",alignItems:"center",overflow:"hidden"}}>
+    <div style={{height:"100dvh",background:T.bg,display:"flex",justifyContent:"center",alignItems:"center",overflow:"hidden",fontFamily:FONT_FIGMA_STICKER}}>
       <div style={{position:"relative",width:"min(402px, calc(100dvh * 402 / 874))",height:"min(874px, 100dvh)"}}>
         <img src={slideSrc} alt="How to play" style={{position:"absolute",inset:0,width:"100%",height:"100%",display:"block",userSelect:"none",pointerEvents:"none"}}/>
 
@@ -3748,7 +3748,7 @@ function RoundResultPopup({card, found, guessCount, hintCount, maxGuesses, round
           {bonus && (<>
             <div role="group" aria-label="Which came first?" style={{height:106,background:"rgba(14,10,44,0.6)",textAlign:"center",position:"relative",zIndex:3,
               ...(reducedMotion ? {} : {animation:`bonusFadeIn 0.45s ease ${(WIN_FLASH_TIMES[WIN_FLASH_TIMES.length-1] + 1000)/1000}s both`})}}>
-              <div style={{...POPUP_YELLOW_TEXT,color:"#F6A507",fontSize:12,textTransform:"uppercase",position:"absolute",left:"50%",top:11,width:rx(370),transform:"translate(-50%,-50%)",lineHeight:1}}>Bonus: which came out first?</div>
+              <div style={{...POPUP_YELLOW_TEXT,color:"#F6A507",fontSize:12,textTransform:"uppercase",position:"absolute",left:"50%",top:11,width:rx(370),transform:"translate(-50%,-50%)",lineHeight:1}}>{isDaily ? "Just for fun: which came out first?" : bonus.capped ? "Which came out first? (Budget's full)" : `+${money(1)} bonus: which came out first?`}</div>
               {bonus.films.map((f,i)=>{
                 const a=bonus.answer, picked=a?.pick===i, older=bonus.years[i]<bonus.years[1-i];
                 return (
@@ -4188,12 +4188,32 @@ function HolidayOrnament({decor, i}) {
     const [a, b] = [["#F4B6C2", "#8FD3F4"], ["#BDE8A6", "#F8D86A"], ["#C9B6F2", "#F4B6C2"], ["#8FD3F4", "#F8D86A"]][i % 4];
     return <svg viewBox="0 0 20 26" width="17" height="22"><path d="M10 1 C3 1 1 12 1 16 C1 22 5 25 10 25 C15 25 19 22 19 16 C19 12 17 1 10 1 Z" fill={a} stroke={ink} strokeWidth="1.1"/><path d="M2 14 l3 -3 3 3 3 -3 3 3 3 -3 1.5 1.5" stroke={b} strokeWidth="2.2" fill="none"/></svg>;
   }
-  // newyear: gold stars and streamers
-  return i % 2
-    ? <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 1 L14.8 8.6 L23 9 L16.6 14 L18.8 22 L12 17.4 L5.2 22 L7.4 14 L1 9 L9.2 8.6 Z" fill="#FFD84D" stroke={ink} strokeWidth="1"/></svg>
-    : <svg viewBox="0 0 12 34" width="10" height="30"><path d="M6 0 Q1 6 6 12 Q11 18 6 24 Q1 30 6 34" stroke={["#E4444F", "#2F6BFF", "#20B46A"][i % 3]} strokeWidth="3.5" fill="none" strokeLinecap="round"/></svg>;
+  return null;
 }
-function HolidayDecor({holiday, reducedMotion=false}) {
+// New Year: a tinsel garland with warm bulbs, and a mirror ball and foil stars that sway from it.
+// The art is rendered from 3D models (public/stickers/party). It is laid out per 402px, so wide
+// screens repeat it instead of stretching it.
+const PARTY = "/stickers/party/";
+const PARTY_HANGERS = [["star", 9, 14, 32], ["teal", 27, 13, 24], ["ball", 50, 12, 38], ["pink", 73, 13, 24], ["star", 91, 14, 32]];
+function PartyDecor({name, ornaments=true, reducedMotion=false}) {
+  return (
+    <div role="img" aria-label={`${name} decorations`} style={{position:"fixed",top:0,left:0,right:0,height:76,zIndex:60,pointerEvents:"none",overflow:"hidden"}}>
+      <div style={{position:"absolute",top:0,left:"50%",width:402,height:76,transform:"translateX(-50%)"}}>
+        {ornaments && PARTY_HANGERS.map(([art, x, y, size], i) => (
+          <div key={i} style={{position:"absolute",left:`${x}%`,top:0,transform:"translateX(-50%)",transformOrigin:"50% 0",
+            animation:reducedMotion ? "none" : `decorSway ${3.4 + (i % 3) * 0.7}s ease-in-out ${-i * 0.9}s infinite`}}>
+            <div style={{width:1.5,height:y,margin:"0 auto",background:"linear-gradient(#8A5A12,#FFD98A)"}}/>
+            <img src={`${PARTY}${art}.webp`} alt="" draggable="false" width={size} style={{display:"block",marginTop:-2,filter:"drop-shadow(0 3px 3px rgba(12,6,50,0.45))"}}/>
+          </div>
+        ))}
+      </div>
+      <div style={{position:"absolute",top:-13,left:0,right:0,height:48,background:`url(${PARTY}garland.webp) 50% 0 / 402px 48px repeat-x`,filter:"drop-shadow(0 3px 2px rgba(12,6,50,0.4))"}}/>
+    </div>
+  );
+}
+function HolidayDecor({holiday, ornaments=true, reducedMotion=false}) {
+  // Ornaments hang only on the menu: elsewhere they would cover the Skip button and the scoreboard.
+  if (holiday.decor === "newyear") return <PartyDecor name={holiday.name} ornaments={ornaments} reducedMotion={reducedMotion}/>;
   const count = 11;
   return (
     <div role="img" aria-label={`${holiday.name} decorations`} style={{position:"fixed",top:0,left:0,right:0,height:58,zIndex:60,pointerEvents:"none"}}>
@@ -4744,14 +4764,55 @@ function recordDailyPlayed(date = new Date()) {
   return { ...next, saverUsedToday };
 }
 
-// The "Director's Whisper" hint shows the card's first written clue with title words and actors blanked.
-function maskTitleWords(text, card) {
-  const keep = new Set(["the","a","an","and","of","in","on","at","to","for","with","is","it","or","from","by"]);
-  // Title words and lead actors' names are blanked: the actors are the 3-point hint.
-  const actors = (card.hintData?.films || []).flatMap((f) => f.actors || []);
-  const words = new Set([...card.movies, ...actors].flatMap((m) => normWord(m).split(" ")).filter((w) => w && w.length > 1 && !keep.has(w)));
-  return text.replace(/[A-Za-z0-9'’]+/g, (w) => (words.has(normWord(w)) ? "▢".repeat(Math.min(w.length, 6)) : w));
-}
+// The Director's Whisper for cards whose first written clue names a film's title words or its lead
+// actors. Rewritten as whole sentences (owner, 2026-12-29: "this should be a hint, not another
+// hangman"). Keyed by card id, so the cards themselves, and the Daily order, don't change.
+const WHISPER_TEXT = {
+  3: "One is Kubrick's meditation on human evolution; the other sends the Looney Tunes onto a basketball court.",
+  4: "One is a Pixar film about an ant colony; the other a British biblical satire from a famous comedy troupe.",
+  13: "Both feature a mysterious boss who runs an operation very few people are allowed to see inside.",
+  16: "One follows a cop who carries a .44 Magnum; the other debates whether men and women can be friends.",
+  18: "One is a surveillance thriller about a lawyer on the run; the other an indie about emotional paralysis.",
+  24: "Both are turn-of-the-millennium romantic comedies built around elaborate deceptions in love.",
+  29: "One is a bloody tale of revenge; the other sends two teenage slackers through time in a phone booth.",
+  32: "One has Death taking a holiday among the living; the other is a military rescue gone wrong in Mogadishu.",
+  35: "One is Mike Judge's cult comedy about corporate misery; the other sends aging pilots into orbit at last.",
+  38: "One is Scorsese's black-and-white boxing masterpiece; the other an action-comedy about assassins crossing Japan.",
+  43: "One is a joyful musical about Hollywood learning to talk; the other a road trip between two brothers.",
+  45: "One is a Studio Ghibli masterpiece; the other a survival drama whose co-star is a volleyball.",
+  46: "One is a Stephen King coming-of-age story; the other a comedy about nightmarish future in-laws.",
+  47: "One is a coming-of-age teen comedy; the other a buddy-cop action film set in Miami.",
+  48: "One follows a lonely night-shift worker in New York; the other a getaway wheelman who lives by his playlist.",
+  49: "One is a 1976 comedy about a hopeless Little League team; the other a 2023 horror-comedy based on a true story.",
+  50: "One is a Wes Anderson film about brotherhood and grief; the other a thriller about a pill that unlocks the brain.",
+  52: "Both are set mostly in one elegant building that becomes a refuge from violence outside.",
+  56: "One follows a jeweller whose bets keep getting bigger; the other a hitman hunted by his own younger clone.",
+  58: "One is an epic set after the ice caps melt; the other a race around the globe to stop a zombie outbreak.",
+  59: "One is a David Lynch road movie about outlaws in love; the other an epic about a Scottish rebel.",
+  60: "One is an action film about an extreme-sports star turned spy; the other launched a Marvel mutant franchise.",
+  63: "One is a 1950 Japanese masterpiece about the nature of truth. The other is about building a baseball team with statistics.",
+  64: "One is a 1985 John Hughes teen classic. The other stars a New York socialite and a cat with no name.",
+  65: "One is a quiet, melancholy Sofia Coppola film set in Tokyo. The other involves giant robots and very loud explosions.",
+  66: "One is a 2006 road trip to a children's beauty pageant. The other is about a couple having their memories erased.",
+  68: "One is a 2011 Cameron Crowe family drama about a very unusual new home. The other is a 2001 comedy about a dimwitted supermodel.",
+  70: "One is a 1996 alien invasion blockbuster. The other is a 1993 comedy about a weatherman stuck in a time loop.",
+  73: "One is a 2011 American rom-com about a newly single dad learning to flirt. The other is a 2003 British ensemble holiday classic.",
+  74: "One is a 2006 comedy about surviving a terrifying fashion editor. The other is Jane Austen's most beloved novel adapted to film.",
+  76: "One is a 2002 low-budget rom-com that became a massive surprise hit. The other is a 2005 comedy about two friends who show up uninvited.",
+  78: "One is Frank Capra's 1946 Christmas masterpiece. The other is Ang Lee's 2012 survival epic.",
+  79: "One is a 2004 boxing drama that won Best Picture. The other is a 2017 Edgar Wright action thriller with an incredible soundtrack.",
+  81: "One is a 2007 epic about a ruthless oil man. The other is a 2006 Edward Zwick thriller set in Sierra Leone.",
+  82: "The first is a 2009 Jason Reitman drama about a professional downsizer. The other is a 1997 action thriller about a hijacked President.",
+  83: "One is a 1977 space opera that changed cinema forever. The other is Steven Spielberg's 2005 alien invasion film.",
+  85: "One is Jordan Peele's 2017 horror masterpiece. The other is Sydney Pollack's 1985 romantic epic.",
+  86: "One is a 2018 horror film about a family surviving in silence. The other is Derek Cianfrance's 2012 crime drama about fathers and sons.",
+  87: "One is Danny Boyle's 2008 Best Picture winner set in Mumbai. The other is the 2004 Best Picture winner about boxing.",
+  89: "One is Disney's first animated feature, from 1937. The other is Billy Wilder's 1955 comedy with a famous subway grate.",
+  92: "One is a 2001 British rom-com about a hapless singleton. The other is a 2010 family comedy based on Jeff Kinney's illustrated novels.",
+  94: "One is a 2014 biographical drama about Stephen Hawking. The other is a 2022 multiverse film about a laundromat owner.",
+  95: "One is a 1990 Best Picture winner about a Civil War soldier who joins a Lakota Sioux tribe. The other is Martin Scorsese's 2013 stockbroker epic.",
+};
+const whisperFor = (card) => WHISPER_TEXT[card.id] || card.hints?.[0] || null;
 
 // A popcorn box overflowing with popcorn (menu button for Popcorn Panic).
 function PopcornBucketIcon({size=34}) {
@@ -6528,7 +6589,7 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
   const yearGenreRevealed = hintsRevealed.includes(HINT_TIERS[0].id);
   const actorsRevealed = hintsRevealed.includes(HINT_TIERS[1].id);
   const whisperRevealed = hintsRevealed.includes("whisper");
-  const whisperText = card.hints?.[0] ? maskTitleWords(card.hints[0], card) : null;
+  const whisperText = whisperFor(card);
   const yearGenreOff = yearGenreRevealed || unaffordable(HINT_TIERS[0].rewardPenalty);
   const whisperOff = whisperRevealed || unaffordable(HINT_TIERS[2].rewardPenalty);
   const actorsOff = actorsRevealed || unaffordable(HINT_TIERS[1].rewardPenalty);
@@ -8223,7 +8284,7 @@ function PlotMixApp() {
         ${CINEMA_KEYFRAMES}
         .pmtc { display:inline-block !important; width:32px !important; height:20px !important; min-width:32px !important; min-height:20px !important; border-radius:5px !important; flex-shrink:0 !important; vertical-align:middle !important; }
       `}</style>
-      {holiday && screen!=="intro" && <HolidayDecor holiday={holiday} reducedMotion={reducedMotion}/>}
+      {holiday && screen!=="intro" && <HolidayDecor holiday={holiday} ornaments={screen==="menu"} reducedMotion={reducedMotion}/>}
       {screen==="intro"&&<IntroVideoScreen onDone={()=>setScreen(hasOnboarded()?"menu":"onboarding")}/>}
       {screen==="onboarding"&&<Onboarding onDone={()=>{markOnboarded();setScreen("menu");}} onSkip={()=>{markOnboarded();setScreen("menu");}} showSkip/>}
       {screen==="menu"&&<ModeSelect onSelect={handleModeSelect} onArcade={()=>setScreen("arcade")}/>}

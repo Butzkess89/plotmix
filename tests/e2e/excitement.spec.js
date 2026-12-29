@@ -282,15 +282,23 @@ test.describe("L. Director's Whisper hint", () => {
     await page.getByRole('button', { name: 'Close hints' }).click()
     await expect(page.getByText('$80M')).toBeVisible()
   })
-  test('title words in the clue are blanked', async ({ page }) => {
+  // Owner, 2026-12-29: "this should be a hint, not another hangman". Every whisper is a whole
+  // sentence that gives away neither title words nor the lead actors (a separate, dearer hint).
+  test('no whisper has blanks, title words or lead actors', async () => {
+    const { readFileSync } = await import('node:fs')
     const { readDeck } = await import('./helpers.js')
-    const card = readDeck().find((c) => c.movies.includes('Dirty Harry'))
-    await resumeStandardWithCards(page, [card.id])
-    await page.getByRole('button', { name: 'Open hints' }).click()
-    await page.getByRole('button', { name: /Director's Whisper/ }).click()
-    const text = await page.getByLabel("Director's Whisper").textContent()
-    expect(text).toContain('▢')
-    expect(text.toLowerCase()).not.toContain('harry')
+    const src = readFileSync('PlotMix.jsx', 'utf8')
+    const table = new Function(`return ${src.match(/const WHISPER_TEXT = (\{[\s\S]*?\n\});/)[1]}`)()
+    const norm = (w) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]s\b/g, '').replace(/[^a-z0-9 ]/g, '')
+    const small = new Set('the a an and of in on at to for with is it or from by'.split(' '))
+    const problems = []
+    for (const c of readDeck()) {
+      const text = table[c.id] || c.hints?.[0] || ''
+      const secret = new Set([...c.movies, ...(c.hintData?.films || []).flatMap((f) => f.actors || [])].flatMap((m) => norm(m).split(' ')).filter((w) => w.length > 1 && !small.has(w)))
+      const leaked = norm(text).split(' ').filter((w) => secret.has(w) && !(w === 'one' && /^One is /.test(text)))
+      if (!text || text.includes('▢') || leaked.length) problems.push(`${c.id}: ${leaked.join(', ')} | ${text}`)
+    }
+    expect(problems).toEqual([])
   })
 })
 

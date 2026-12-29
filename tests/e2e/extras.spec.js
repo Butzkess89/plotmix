@@ -387,3 +387,18 @@ test.describe('Small words that are not in the title', () => {
     await expect(page.getByText('Take 2')).toBeVisible() // a wrong guess, not a green tick
   })
 })
+
+// Owner report 2026-12-29: ornaments covered "Skip how to", which was also in the wrong font.
+test('New Year: ornaments hang on the menu only, and Skip how to play stays readable', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-31T12:00:00') })
+  await page.goto('/')
+  const skip = page.getByRole('button', { name: 'Skip how to play' })
+  for (let i = 0; i < 8 && !(await skip.count()); i++) { await page.clock.runFor(1500); if (!(await skip.count())) await page.mouse.click(200, 600) }
+  const decor = page.getByRole('img', { name: 'New Year decorations' })
+  await expect(decor).toBeVisible()
+  await expect(decor.locator('img')).toHaveCount(0)
+  expect(await skip.evaluate((e) => getComputedStyle(e).fontFamily)).toContain('Rubik Mono One')
+  await skip.click()
+  await expect(page.getByRole('button', { name: 'Standard Mode' })).toBeVisible()
+  await expect(decor.locator('img')).toHaveCount(5)
+})
