@@ -62,6 +62,13 @@
       @keyframes comboPull { from { transform: translateY(-102%); } to { transform: none; } }
       @keyframes comboStamp { from { opacity: 0; scale: 1.8; } to { opacity: .86; scale: 1; } }
       @keyframes comboBlink { 50% { opacity: .35; } }
+      @keyframes comboGarble { 0% { transform: translate(3px,0) skewX(9deg); } 25% { transform: translate(-7px,3px) skewX(-14deg) scaleX(1.05); } 50% { transform: translate(9px,-4px) skewX(17deg); } 75% { transform: translate(-3px,2px) skewX(-6deg) scaleY(1.09); } 100% { transform: translate(5px,0) skewX(11deg); } }
+      @keyframes gateWeave { 0% { transform: translate(0,0); } 33% { transform: translate(1px,-2px); } 66% { transform: translate(-1.500px,1px); } 100% { transform: translate(0,2px); } }
+      @keyframes filmDirt { 0% { transform: translate(0,0); } 25% { transform: translate(17%,-9%) scale(1.3); } 50% { transform: translate(-22%,14%) scale(1.5); } 75% { transform: translate(8%,21%) scale(1.2); } 100% { transform: translate(-9%,-17%) scale(1.4); } }
+      @keyframes ffRun { from { transform: translateY(0); } to { transform: translateY(52px); } }
+      @keyframes vHold { from { transform: translateY(-66.670%); } to { transform: translateY(0); } }
+      @keyframes crtOff { 0% { transform: translate(-50%,-50%) scale(1,1); } 60% { transform: translate(-50%,-50%) scale(1,.012); } 100% { transform: translate(-50%,-50%) scale(.02,.012); } }
+      .deck-key:active:not(:disabled) { background: rgba(0,0,0,.38) !important; box-shadow: inset 0 5px 9px rgba(0,0,0,.75); }
       .combo-key:active:not(:disabled) { transform: translateY(3px); }
       .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       html, body, #root {

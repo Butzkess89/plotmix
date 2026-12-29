@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useLayoutEffect, useRef, useCallback, forwardRef, useImperativeHandle, useId, Fragment } from "react";
 import lottie from "lottie-web";
-import { ComboStage, ComboPlot, ComboHud, ComboKeys, ComboReceipt, ComboAsk, preloadCombo, SHOP_BG, VFD, VT, px, key, NO_LINES, LOST_LINES, FREE_LINES } from "./Combo.jsx";
+import { ComboStage, ComboPlot, ComboStatus, ComboDeck, ComboReceipt, ComboAsk, preloadCombo, nextShow, pickLine, Leader, DECK_H, SHOP_BG, VT, px, key, NO_LINES, LOST_LINES, FREE_LINES, FLAWLESS_LINES, SLAPPED_LINES } from "./Combo.jsx";
 
 // 
 // MASTER DECK
@@ -2038,6 +2038,13 @@ const SFX = {
   chomp: () => { playNoise(0.08, 0.3, 0, { type: "bandpass", from: 1500, to: 420, q: 0.8 }, 0.002); playTone(88, "triangle", 0.07, 0.16); },
   mix: () => { for (let i = 0; i < 7; i++) playNoise(0.05, 0.1 + i * 0.012, i * 0.045, { type: "bandpass", from: 300 + i * 70, to: 260, q: 2 }, 0.005); playTone(58, "sawtooth", 0.34, 0.07); },
   tapeBurp: () => { [0,0.05,0.1,0.15,0.2,0.26,0.32,0.39].forEach((d, i) => { playTone(112 - i * 6 + (i % 2) * 11, "sawtooth", 0.07, 0.15 - i * 0.011, d); }); playNoise(0.45, 0.12, 0, { type: "lowpass", from: 700, to: 180, q: 1.4 }, 0.01); },
+  slap: () => { playNoise(0.07, 0.6, 0, { type: "bandpass", from: 1900, to: 700, q: 0.6 }, 0.001); playTone(74, "sine", 0.22, 0.4); playTone(149, "triangle", 0.1, 0.16, 0.01); },
+  boing: () => { [180,310,240,360,290].forEach((f, i) => playTone(f, "triangle", 0.09, 0.14 - i * 0.02, i * 0.08)); },
+  tone: (low=false) => { playTone(low ? 440 : 1000, "sine", 0.95, 0.045); },
+  whirr: () => { for (let i = 0; i < 12; i++) playTone(420 + i * 55, "sawtooth", 0.08, 0.022, i * 0.075); playNoise(0.95, 0.08, 0, { type: "highpass", from: 1600, to: 3800, q: 0.6 }, 0.03); },
+  tvOff: () => { playTone(1400, "sine", 0.3, 0.06); playNoise(0.05, 0.25, 0, { type: "lowpass", from: 1800, to: 300, q: 0.7 }, 0.001); },
+  channel: () => { playNoise(0.04, 0.3, 0, { type: "bandpass", from: 1400, to: 900, q: 1.2 }, 0.001); playNoise(0.09, 0.1, 0.02, { type: "highpass", from: 1200, to: 3000, q: 0.5 }, 0.002); },
+  snow: () => { playNoise(2.3, 0.09, 0, { type: "highpass", from: 900, to: 1500, q: 0.4 }, 0.05); },
   print: () => { for (let i = 0; i < 9; i++) playNoise(0.045, 0.09, i * 0.088, { type: "highpass", from: 1900, to: 2600, q: 0.7 }, 0.002); },
   hint: () => {
     // Soft click
@@ -2421,7 +2428,7 @@ const RESULT_FOOTER_BG = {
   backgroundImage: "none",
 };
 
-const COMBO_SFX = { clunk: () => SFX.clunk(), chomp: () => SFX.chomp(), mix: () => SFX.mix(), burp: () => SFX.tapeBurp(), print: () => SFX.print() };
+const COMBO_SFX = { clunk: () => SFX.clunk(), chomp: () => SFX.chomp(), mix: () => SFX.mix(), burp: () => SFX.tapeBurp(), print: () => SFX.print(), slap: () => SFX.slap(), boing: () => SFX.boing(), tone: (l) => SFX.tone(l), beep: (g) => SFX.leaderBeep(g), whirr: () => SFX.whirr(), off: () => SFX.tvOff(), click: () => SFX.channel() };
 const BTN = {
   // Hot-pink "Guess" style — the primary call to action
   primary:   {background:T.pink, color:"#fff", border:`2px solid ${T.border}`, borderRadius:T.r, padding:"13px 28px", fontFamily:FONT_BUTTON, fontSize:T.sm, fontWeight:400, letterSpacing:"0.03em", textTransform:"uppercase", cursor:"pointer", transition:"transform 0.1s, box-shadow 0.1s", boxShadow:T.shadow, textShadow:T.textShadowSticker},
@@ -2685,7 +2692,7 @@ const GuessInput = forwardRef(function GuessInput({onSubmit,disabled,allowSingle
     hasValue: val.trim().length>=2 || (allowSingleLetterY && norm(val.trim()) === "y")
   }));
   return (
-    <div style={{position:"relative",width:"100%",height:46,...VFD,boxSizing:"border-box",opacity:disabled?0.5:1}}>
+    <div style={{position:"relative",width:"100%",height:"100%",color:"#7FF5E4",textShadow:"0 0 7px rgba(60,255,225,0.75)",opacity:disabled?0.5:1}}>
       <input ref={ref} value={val} onChange={e=>setVal(e.target.value)}
         onKeyDown={e=>e.key==="Enter"&&go()} disabled={disabled}
         placeholder="Type your guess..." aria-label="Movie title guess" className="guess-input"
@@ -3625,19 +3632,11 @@ function FilmLeaderCountdown({onDone, reducedMotion=false}) {
     const id=setTimeout(()=>{ if(n===0) doneRef.current(); else setN(n-1); }, n===0 ? 450 : 700);
     return ()=>clearTimeout(id);
   },[n]);
+  // Owner 2026-12-29: true to the old film leaders, and it plays on the machine's own screen.
   return (
-    <div role="status" aria-label="Countdown" style={{position:"fixed",inset:0,zIndex:460,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(28,22,12,0.82)"}}>
-      <div style={{position:"relative",width:220,height:220,borderRadius:"50%",border:"4px solid #F3F4FF",background:"#3A3226",overflow:"hidden",boxShadow:"0 0 0 10px rgba(243,244,255,0.12)"}}>
-        {!reducedMotion && n>0 && (
-          <div key={n} style={{position:"absolute",inset:0,background:"conic-gradient(rgba(243,244,255,0.28) 0deg, rgba(243,244,255,0.28) 90deg, transparent 90deg)",animation:"leaderSweep 0.7s linear both"}}/>
-        )}
-        <div style={{position:"absolute",left:0,right:0,top:"50%",height:2,background:"rgba(243,244,255,0.55)"}}/>
-        <div style={{position:"absolute",top:0,bottom:0,left:"50%",width:2,background:"rgba(243,244,255,0.55)"}}/>
-        <div style={{position:"absolute",inset:26,borderRadius:"50%",border:"2px solid rgba(243,244,255,0.55)"}}/>
-        <div key={`num-${n}`} style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",...WHITE_STICKER_TEXT,fontSize:n===0?52:96,lineHeight:1,animation:reducedMotion?"none":"titlePop 0.3s ease both"}}>
-          {n===0 ? "GO!" : n}
-        </div>
-      </div>
+    <div role="status" aria-label="Countdown" style={{position:"absolute",inset:0}}>
+      <span className="sr-only">{n===0 ? "GO!" : n}</span>
+      <Leader n={n} ms={700}/>
     </div>
   );
 }
@@ -3829,113 +3828,16 @@ const IRIS_BLADE = (() => {
   const d0 = d(0), dp = d(-1);
   return [[0, 0], d0, [d0[0] * L, d0[1] * L], [dp[0] * L, dp[1] * L]].map(p => p.map(n => +n.toFixed(3)).join(",")).join(" ");
 })();
-function IrisWipe() {
-  return (
-    <div role="status" aria-label="Iris change" style={{position:"fixed",inset:0,zIndex:305,pointerEvents:"none",overflow:"hidden"}}>
-      <svg width="100%" height="100%" viewBox="-100 -90 200 200" preserveAspectRatio="xMidYMid slice" style={{position:"absolute",inset:0,display:"block"}}>
-        <defs>
-          <linearGradient id="irisBlade" x1="0" y1="0" x2="1" y2="0.6"><stop offset="0" stopColor="#4A4A56"/><stop offset="0.35" stopColor="#24242C"/><stop offset="1" stopColor="#0E0E13"/></linearGradient>
-        </defs>
-        <g style={{transformBox:"view-box",transformOrigin:"0px 0px",animation:`irisTurn ${IRIS_MS}ms cubic-bezier(.6,0,.4,1) both`}}>
-          {[0,1,2,3,4,5].map(i => (
-            <g key={i} transform={`rotate(${i * 60})`}>
-              <polygon points={IRIS_BLADE} fill="url(#irisBlade)" stroke="#9A9AA8" strokeWidth="1.2" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
-                style={{animation:`irisSlide ${IRIS_MS}ms cubic-bezier(.6,0,.4,1) both`}}/>
-            </g>
-          ))}
-        </g>
-      </svg>
-    </div>
-  );
-}
 // Between cards (alternative): a classic black-and-white clapperboard drops in, its striped
 // arm snaps shut on the hinge, and it lifts away (owner reference 2026-11-05).
 const CLAPPER_SLAM_MS = 1250;
 const CLAPPER_STRIPES = "repeating-linear-gradient(115deg,#F7F4EE 0 22px,#141418 22px 44px)";
-function ClapperSlam({scene}) {
-  const ink = "#F7F4EE";
-  const label = {fontFamily:"'Outfit',sans-serif",fontWeight:800,fontSize:13,letterSpacing:"0.06em",color:ink,textTransform:"uppercase",lineHeight:1};
-  const chalk = {fontFamily:FONT_FIGMA_STICKER,fontSize:13,color:ink,lineHeight:1,whiteSpace:"nowrap"};
-  const today = new Date();
-  const date = `${String(today.getMonth()+1).padStart(2,"0")}/${String(today.getDate()).padStart(2,"0")}`;
-  const row = (name, value) => (
-    <div style={{display:"flex",alignItems:"flex-end",gap:8}}>
-      <span style={label}>{name}</span>
-      <span style={{flex:1,borderBottom:`2px solid ${ink}`,paddingBottom:2,textAlign:"left",...chalk}}>{value}</span>
-    </div>
-  );
-  const cell = (name, value, last) => (
-    <div style={{flex:1,borderRight:last ? "none" : `2px solid ${ink}`,padding:"6px 4px 8px",display:"flex",flexDirection:"column",alignItems:"center",gap:7}}>
-      <span style={{...label,fontSize:11}}>{name}</span>
-      <span style={{...chalk,fontSize:20}}>{value}</span>
-    </div>
-  );
-  return (
-    <div role="status" aria-label="Clapper change" style={{position:"fixed",inset:0,zIndex:305,pointerEvents:"none",display:"flex",alignItems:"center",justifyContent:"center",
-      background:"rgba(11,8,18,0.55)",animation:`leaderFade ${CLAPPER_SLAM_MS}ms linear both`}}>
-      <div style={{position:"relative",width:264,filter:"drop-shadow(0 10px 18px rgba(0,0,0,0.55))",animation:`slamDrop ${CLAPPER_SLAM_MS}ms cubic-bezier(.2,.9,.3,1) both`}}>
-        <div style={{position:"absolute",left:0,right:0,top:0,height:32,transformOrigin:"12px 30px",animation:`slamArm ${CLAPPER_SLAM_MS}ms ease-in both`,
-          background:CLAPPER_STRIPES,border:"3px solid #141418",borderRadius:"3px 3px 2px 2px",boxSizing:"border-box"}}/>
-        <div style={{marginTop:34,height:32,background:CLAPPER_STRIPES,backgroundPosition:"22px 0",border:"3px solid #141418",borderBottomWidth:2,boxSizing:"border-box"}}/>
-        <div aria-hidden="true" style={{position:"absolute",left:5,top:26,width:15,height:15,borderRadius:"50%",background:"radial-gradient(circle at 35% 35%,#F2F2F2,#8C8C94 60%,#4A4A52)",border:"2px solid #141418",boxSizing:"border-box",zIndex:2}}/>
-        <div style={{background:"#141418",borderRadius:"0 0 10px 10px",padding:"14px 16px 0",display:"flex",flexDirection:"column",gap:12}}>
-          <div style={{...label,fontFamily:FONT_FIGMA_STICKER,fontWeight:400,fontSize:22,letterSpacing:"0.04em",textAlign:"center",paddingBottom:2}}>Hollywood</div>
-          {row("Production", "PlotMix")}
-          {row("Director", "You")}
-          {row("Camera", "T. Rex")}
-          <div style={{display:"flex",margin:"2px -16px 0",borderTop:`2px solid ${ink}`}}>
-            {cell("DATE", date)}
-            {cell("SCENE ", scene)}
-            {cell("TAKE", 1, true)}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // Between cards (alternative): wide film strips race down both sides and the projector flickers.
 const FILM_REEL_MS = 950;
-function FilmReelChange() {
-  return (
-    <div role="status" aria-label="Film reel change" style={{position:"fixed",inset:0,zIndex:305,pointerEvents:"none",overflow:"hidden",animation:`filmJitter ${FILM_REEL_MS}ms steps(10) both`}}>
-      {["left","right"].map(side=>(
-        <div key={side} style={{position:"absolute",top:"-10%",bottom:"-10%",[side]:0,width:54,backgroundImage:FILM_STRIP_BG,backgroundSize:"54px 72px",backgroundRepeat:"repeat-y",
-          boxShadow:"0 0 12px rgba(0,0,0,0.5)",animation:`filmSideIn${side==="left"?"L":"R"} ${FILM_REEL_MS}ms ease both, filmRoll ${FILM_REEL_MS}ms linear both`}}/>
-      ))}
-      <div style={{position:"absolute",inset:0,background:"#FFF8E7",animation:`projectorFlicker ${FILM_REEL_MS}ms linear both`}}/>
-      <div style={{position:"absolute",inset:0,background:"repeating-linear-gradient(90deg, transparent 0 37px, rgba(28,22,12,0.35) 37px 38px, transparent 38px 113px, rgba(255,255,255,0.5) 113px 114px)",animation:`filmScratch ${FILM_REEL_MS}ms steps(6) both`}}/>
-    </div>
-  );
-}
 
 // Between cards: an old film-leader countdown, "5, 4, blip!" (owner request 2026-10-25).
 const LEADER_BLIP_MS = 1300;
-function LeaderBlip() {
-  const [step, setStep] = useState(5); // 5, 4, then 0 = the blip
-  useEffect(() => {
-    SFX.leaderBeep(step === 0);
-    if (step === 0) return;
-    const id = setTimeout(() => setStep(step === 5 ? 4 : 0), 420);
-    return () => clearTimeout(id);
-  }, [step]);
-  return (
-    <div role="status" aria-label="Next card countdown" style={{position:"fixed",inset:0,zIndex:305,pointerEvents:"none",display:"flex",alignItems:"center",justifyContent:"center",
-      background:"rgba(28,22,12,0.9)",animation:`leaderFade ${LEADER_BLIP_MS}ms linear both`}}>
-      <div style={{position:"absolute",inset:0,background:"repeating-linear-gradient(90deg, transparent 0 37px, rgba(255,255,255,0.18) 37px 38px, transparent 38px 113px, rgba(255,255,255,0.3) 113px 114px)",animation:"filmScratch 0.8s steps(6) infinite"}}/>
-      <div style={{position:"relative",width:200,height:200,borderRadius:"50%",border:"4px solid #F3F4FF",background:"#3A3226",overflow:"hidden",boxShadow:"0 0 0 10px rgba(243,244,255,0.12)"}}>
-        {step > 0 && <div key={step} style={{position:"absolute",inset:0,background:"conic-gradient(rgba(243,244,255,0.28) 0deg, rgba(243,244,255,0.28) 90deg, transparent 90deg)",animation:"leaderSweep 0.42s linear both"}}/>}
-        <div style={{position:"absolute",left:0,right:0,top:"50%",height:2,background:"rgba(243,244,255,0.55)"}}/>
-        <div style={{position:"absolute",top:0,bottom:0,left:"50%",width:2,background:"rgba(243,244,255,0.55)"}}/>
-        <div style={{position:"absolute",inset:24,borderRadius:"50%",border:"2px solid rgba(243,244,255,0.55)"}}/>
-        {step > 0 && (
-          <div key={`n${step}`} style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",...WHITE_STICKER_TEXT,fontSize:92,lineHeight:1}}>{step}</div>
-        )}
-      </div>
-      {step === 0 && <div style={{position:"absolute",inset:0,background:"#FFFDF2",animation:"leaderBlip 0.35s ease-out both"}}/>}
-    </div>
-  );
-}
 
 // Red curtains that part to reveal the screen, with an optional trailer-voice line.
 function CurtainReveal({line=null, zIndex=600, reducedMotion=false, colors=null}) {
@@ -6080,10 +5982,8 @@ function HangmanTitle({card, found, guesses=[], reducedMotion=false, peek=false,
               <div key={ci} style={{
                 width:tile.w,height:tile.h,flexShrink:0,
                 display:"flex",alignItems:"center",justifyContent:"center",
-                background:"linear-gradient(180deg,#F0E8D2,#DDD2B4)",
-                border:"1px solid #15120E",
-                borderRadius:3,
-                boxShadow:"0 3px 0 #0A0908, 0 6px 8px rgba(0,0,0,0.45)",
+                backgroundImage:"url(/combo/tiles.webp)",backgroundSize:"400% 100%",backgroundPosition:`${((word.start+ci)*7+ci)%4/3*100}% 0`,
+                filter:"drop-shadow(0 4px 3px rgba(0,0,0,0.6))",
                 fontFamily:"'Outfit',sans-serif",
                 fontSize:tile.w<26?13.5:16,
                 fontWeight:700,
@@ -6262,7 +6162,7 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
 // 
 // GAME SCREEN
 // 
-function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reducedMotion=false}) {
+function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=false}) {
   const [cardIdx,setCardIdx]=useState(initialState?.cardIdx||0);
   // Revisiting an earlier card. rewindIdx===null means "playing the current card".
   const [rewindIdx,setRewindIdx]=useState(null);
@@ -6282,12 +6182,9 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
   const [showHints,setShowHints]=useState(false);
   const [showMissShake, setShowMissShake] = useState(false);
   const [cardTransitionPhase, setCardTransitionPhase] = useState("in"); // in | out | idle
-  const [genreTransition, setGenreTransition] = useState(null);
-  const recentSwapKindsRef = useRef([]);
   const missShakeTimerRef = useRef(null);
   const cardSwapTimerRef = useRef(null);
   const cardSwapSettleTimerRef = useRef(null);
-  const genreTransitionTimerRef = useRef(null);
   const [showWinAnimation,setShowWinAnimation]=useState(false);
   const [winAnimationSrc,setWinAnimationSrc]=useState(null);
   const [winAnimationDurationMs,setWinAnimationDurationMs]=useState(2200);
@@ -6298,11 +6195,9 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
   const guessInputRef=useRef(null);
   // The typing box is "docked" when it is pinned against the bottom button bar
   // (short screens); it then gets a backdrop so the plot scrolls cleanly behind it.
-  const guessDockRef=useRef(null);
   const footerBarRef=useRef(null);
   // The letter tiles: after each guess the page scrolls them into view (owner request 2026-10-22).
   const hangmanRef=useRef(null);
-  const [guessDocked,setGuessDocked]=useState(false);
   const [results,setResults]=useState(initialState?.results||[]);
   const [totalScore,setTotalScore]=useState(initialState?.totalScore||0);
   const [streak,setStreak]=useState(()=>loadStreak());
@@ -6326,16 +6221,33 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
     : {id:1, name:"eat", delay: reducedMotion ? 0 : mode.isDaily ? 3200 : 1200});
   const act=(name,extra={})=>setPlay({id:++playIdRef.current, name, ...extra});
   const [receiptH,setReceiptH]=useState(0);
-  // Short screens (an iPhone with Safari's bars showing): the shelf is cropped and the tiles lie over
-  // the tape slot, stepping aside whenever the machine is busy with its mouth. Measured once per
-  // width, so opening the keyboard doesn't rearrange the screen.
-  const [tight,setTight]=useState(()=>window.innerHeight<760);
+  // One screen, no scrolling. On short phones the shelf is cropped first; if that isn't enough the
+  // tiles lie over the tape slot and step aside whenever the machine is busy with its mouth.
+  // Measured once per width, so opening the keyboard doesn't rearrange the scene.
+  const [view,setView]=useState(()=>({w:window.innerWidth,h:window.innerHeight}));
+  const [kb,setKb]=useState(0); // how far to move the deck while the on-screen keyboard is open
   useEffect(()=>{
-    let w=window.innerWidth;
-    const on=()=>{ if(window.innerWidth!==w){ w=window.innerWidth; setTight(window.innerHeight<760); } };
-    window.addEventListener("resize",on); return ()=>window.removeEventListener("resize",on);
+    let first={w:window.innerWidth,h:window.innerHeight};
+    const on=()=>{
+      const w=window.innerWidth,h=window.innerHeight,vv=window.visualViewport,k=Math.min(402,w)/402;
+      if(w!==first.w||h>first.h){ first={w,h}; setView(first); }
+      const hidden=vv?h-vv.height-vv.offsetTop:0, typing=document.activeElement?.classList?.contains("guess-input");
+      // Only the typing window stays above the keyboard; its own Go key replaces the Guess key.
+      setKb(typing && hidden>120 ? Math.round(hidden-104*k) : typing && first.h-h>120 ? -Math.round(104*k) : 0);
+    };
+    window.addEventListener("resize",on); window.visualViewport?.addEventListener("resize",on); window.visualViewport?.addEventListener("scroll",on);
+    return ()=>{ window.removeEventListener("resize",on); window.visualViewport?.removeEventListener("resize",on); window.visualViewport?.removeEventListener("scroll",on); };
   },[]);
-  const crop = tight ? 34 : 0;
+  const sceneK = Math.min(402,view.w)/402;
+  const roomTall = Math.max(640, view.h/sceneK);
+  const crop = Math.round(Math.min(118, Math.max(0, 874-roomTall)));
+  const chipsH = guesses.length ? 30 : 0;
+  const tilesEnd = crop+roomTall-DECK_H-8-chipsH;
+  const tilesTop = Math.min(562, tilesEnd-118), tilesRoom = Math.min(170, tilesEnd-tilesTop), tight = tilesTop<552;
+  // Now and then the picture goes to snow until somebody slaps the set. Once per game, never while
+  // typing, never in Speed Run. Tapping the TV slaps it sooner.
+  const [broken,setBroken]=useState(false);
+  const brokenDoneRef=useRef(false);
   const mouthBusy = !!play && play.name!=="say" && !reducedMotion;
   const lostLineRef=useRef(null), freeLineRef=useRef(null);
   useEffect(()=>{ preloadCombo(); },[]);
@@ -6453,6 +6365,7 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
   const handleGuess=(g)=>{
     if(cardLost||both||viewOnly) return;
     const state = guessClassification(g, card);
+    setBroken(false);
     if(state==="match"){ SFX.comboNote(comboRef.current); comboRef.current+=1; }
     if(state==="miss"){
       comboRef.current=0;
@@ -6477,71 +6390,15 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
       }
     }
     setGuesses(p=>[...p,g]);
-    // After the tiles update, bring them into view if they are off screen or hidden
-    // behind the pinned typing box, so the player sees what the guess revealed.
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      const el=hangmanRef.current; if(!el) return;
-      const r=el.getBoundingClientRect();
-      const viewH=window.visualViewport ? window.visualViewport.height : window.innerHeight;
-      const dock=guessDockRef.current ? guessDockRef.current.getBoundingClientRect().top : viewH;
-      const visibleBottom=Math.min(viewH, dock);
-      // Only as far as needed: the machine's answer is on its screen, above the tiles.
-      if(r.top>=8 && r.bottom<=visibleBottom) return;
-      window.scrollBy({top:r.top<8 ? r.top-12 : Math.min(r.top-12, r.bottom-visibleBottom+8), behavior:reducedMotion?"auto":"smooth"});
-    }));
   };
 
+  // Between cards the machine puts something on, never one of the last three (owner request
+  // 2026-12-29), then burps up the next tape. In Speed Run the clock is running, so it only burps.
   const runCardSwap = (commit) => {
-    if (reducedMotion) {
-      commit();
-      return;
-    }
-    const transitionMeta = GENRE_TRANSITION_META[transitionFamily.name] || GENRE_TRANSITION_META.punchy;
-    // Two card changes, picked at random but never the same one three times running
-    // (owner request 2026-10-26): the "5, 4, blip!" leader or the film-reel run.
-    // Four card changes, picked at random but never the same one twice in a row
-    // (owner requests 2026-10-26): countdown, iris wipe, film reel, clapperboard slam.
-    // Now the machine simply eats the next two movies (owner decision 2026-12-29). In Speed Run the
-    // clock is running, so it only burps the tape up.
-    const KINDS = ["leader", "iris", "reel", "clapper"];
-    const forcedKind = readJSON("plotmix_force_card_change", null); // the older changes, kept for tests
-    if (!KINDS.includes(forcedKind)) {
-      commit();
-      act(mode.timeLimit ? "burp" : "eat");
-      return;
-    }
-    const recent = recentSwapKindsRef.current;
-    let kind = KINDS[Math.min(KINDS.length - 1, Math.floor(Math.random() * KINDS.length))];
-    if (recent[0] === kind) kind = KINDS[(KINDS.indexOf(kind) + 1) % KINDS.length];
-    const forced = readJSON("plotmix_force_card_change", null); // lets the tests pick one
-    if (KINDS.includes(forced)) kind = forced;
-    recentSwapKindsRef.current = [kind, ...recent].slice(0, 2);
-    if (kind === "reel") SFX.projector();
-    if (kind === "iris") SFX.iris();
-    if (kind === "clapper") SFX.slate();
-    setGenreTransition({
-      kind,
-      scene: cardIdx + 2, // the card about to show, numbered from 1 (fixed now, before the card changes)
-      nonce: Date.now(),
-      name: transitionFamily.name,
-      tag: transitionMeta.tag,
-      emoji: transitionMeta.emoji,
-      anim: transitionMeta.anim,
-    });
-    if (genreTransitionTimerRef.current) clearTimeout(genreTransitionTimerRef.current);
-    genreTransitionTimerRef.current = setTimeout(() => setGenreTransition(null),
-      { reel: FILM_REEL_MS, leader: LEADER_BLIP_MS, iris: IRIS_MS, clapper: CLAPPER_SLAM_MS }[kind]);
-
-    setCardTransitionPhase("out");
-    if (cardSwapTimerRef.current) clearTimeout(cardSwapTimerRef.current);
-    if (cardSwapSettleTimerRef.current) clearTimeout(cardSwapSettleTimerRef.current);
-    cardSwapTimerRef.current = setTimeout(() => {
-      commit();
-      setCardTransitionPhase("in");
-      cardSwapSettleTimerRef.current = setTimeout(() => {
-        setCardTransitionPhase("idle");
-      }, 420);
-    }, 190);
+    commit();
+    if (reducedMotion) return;
+    const show = mode.timeLimit ? "burp" : nextShow();
+    if (show === "burp" || show === "eat") act(show); else act("show", { show });
   };
 
   // Reveal a hint tier — modular, add future tiers to HINT_TIERS array
@@ -6824,29 +6681,37 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
     if(skipped||timedOut) act("gulp");
     window.scrollTo({top:0,behavior:"auto"});
   },[phase]);
+  const flawless = both && !viewOnly && guesses.length===1 && hintsRevealed.length===0 && !peek;
+  const fixTv=()=>{ if(play?.name!=="fix") act("fix",{say:["PLAY",pickLine(SLAPPED_LINES)]}); };
+  useEffect(()=>{
+    if(reducedMotion||mode.timeLimit||viewOnly||phase!=="playing"||both||showHints||showSkipConfirm||brokenDoneRef.current) return;
+    const forced=readJSON("plotmix_force_static",false);
+    if(!forced && cardIdx<1 && !mode.isDaily) return;
+    let wait=forced?1200:9000+Math.random()*16000;
+    const id=setInterval(()=>{
+      wait-=500;
+      if(wait>0||play||document.hidden||(!forced&&Date.now()-lastActivityRef.current<4000)||guessInputRef.current?.hasValue) return;
+      clearInterval(id); brokenDoneRef.current=true; SFX.snow(); setBroken(true);
+    },500);
+    return ()=>clearInterval(id);
+  },[phase,both,cardIdx,viewOnly,showHints,showSkipConfirm,!!play]);
+  useEffect(()=>{
+    if(!broken) return;
+    if(phase!=="playing"||both||cardLost){ setBroken(false); return; }
+    const id=setTimeout(fixTv,2600);
+    return ()=>clearTimeout(id);
+  },[broken,phase,both,cardLost]);
   const machineOut = pastResult ? pastWon : both;
   const machineEmpty = pastResult ? !pastWon : (cardLost || skipped || (timedOut && !both));
   const machineSays = viewOnly ? null
-    : both ? ["EJECT", freeLineRef.current ||= pickRandom("comboFree",FREE_LINES)]
+    : both ? ["EJECT", freeLineRef.current ||= pickRandom(flawless?"comboPrize":"comboFree",flawless?FLAWLESS_LINES:FREE_LINES)]
     : skipped ? ["EJECT","SUIT YOURSELF.","More for me."]
     : timedOut ? ["STOP","TOO SLOW.","I ate the ending."]
     : cardLost ? ["STOP", lostLineRef.current ||= pickRandom("comboLost",LOST_LINES)]
-    : usher ? ["PAUSE","STILL THERE?","I can wait. I'm a television."] : null;
+    : usher && !broken ? ["PAUSE","STILL THERE?","I can wait. I'm a television."] : null;
   // The receipt prints over the counter; the scene slides up just enough to keep the tapes in view.
-  const sceneK = typeof window==="undefined" ? 1 : Math.min(402, window.innerWidth)/402;
-  const sceneLift = showingResult && receiptH ? Math.max(0, ((machineOut?672:560)-crop)*sceneK - (window.innerHeight-receiptH)) : 0;
+  const sceneLift = showingResult && receiptH ? Math.max(0, ((machineOut?662:556)-crop)*sceneK - (window.innerHeight-receiptH)) : 0;
   const showFooterBar = !showingResult && (!both || canReturnToCurrent);
-  useEffect(()=>{
-    const check=()=>{
-      const dock=guessDockRef.current, bar=footerBarRef.current;
-      if(!dock||!bar){ setGuessDocked(false); return; }
-      setGuessDocked(dock.getBoundingClientRect().bottom >= bar.getBoundingClientRect().top - 1);
-    };
-    check();
-    window.addEventListener("scroll",check,{passive:true});
-    window.addEventListener("resize",check);
-    return ()=>{ window.removeEventListener("scroll",check); window.removeEventListener("resize",check); };
-  },[activeIdx,guesses.length,showFooterBar]);
 
   const cardStageAnimation = reducedMotion
     ? "none"
@@ -6872,9 +6737,6 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
       }
       if (cardSwapSettleTimerRef.current) {
         clearTimeout(cardSwapSettleTimerRef.current);
-      }
-      if (genreTransitionTimerRef.current) {
-        clearTimeout(genreTransitionTimerRef.current);
       }
       if (badgeToastTimerRef.current) clearTimeout(badgeToastTimerRef.current);
     };
@@ -6980,7 +6842,7 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
   }, [mode, cardIdx, phase, skipped, timedOut, isRewound, rewindIdx]);
 
   return (
-    <div style={{minHeight:"100dvh",position:"relative",paddingBottom:24,overflow:"clip",...SHOP_BG,color:T.textOnDark}}>
+    <div style={{minHeight:"100dvh",height:Math.max(view.h,Math.round(roomTall*sceneK)),position:"relative",overflow:"clip",...SHOP_BG,color:T.textOnDark}}>
 
 
       {arcadeOffer?.stage==="ask" && (() => {
@@ -7056,18 +6918,11 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
       )}
 
       {badgeToast && <BadgeToast key={badgeToast.map(b=>b.id).join("|")} badges={badgeToast} onDone={()=>setBadgeToast(null)}/>}
-      {countingDown && <FilmLeaderCountdown reducedMotion={reducedMotion} onDone={()=>setCountingDown(false)}/>}
       {/* Curtains open every time a game starts or is resumed (owner request 2026-10-26); the
           Daily adds its trailer line. */}
       {/* The player's chosen curtains (holidays don't change them; owner decision 2026-10-26). */}
       <CurtainReveal line={dailyLine} reducedMotion={reducedMotion}/>
 
-      {/* Card change (owner request 2026-10-25): a quick old film-leader countdown,
-          "5, 4, blip!", then the next card. About 1.3 seconds, and it never blocks typing. */}
-      {genreTransition?.kind === "leader" && <LeaderBlip key={`leader-${genreTransition.nonce}`}/>}
-      {genreTransition?.kind === "reel" && <FilmReelChange key={`reel-${genreTransition.nonce}`}/>}
-      {genreTransition?.kind === "iris" && <IrisWipe key={`iris-${genreTransition.nonce}`}/>}
-      {genreTransition?.kind === "clapper" && <ClapperSlam key={`slam-${genreTransition.nonce}`} scene={genreTransition.scene}/>}
       {usher && <span role="status" aria-label="Usher" className="sr-only">Still there?</span>}
       {boo && <TomatoBoo key={boo.key}/>}
 
@@ -7105,7 +6960,7 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
       {/* Persistent exit X — fixed above every popup/modal, matches every Figma reference screen */}
       {/* 44x44 tap area (recommended minimum) around the same 33x35 icon, at the same spot */}
       <button onClick={()=>{clearSession(mode.id);onQuit();}} aria-label="Exit to menu"
-        style={{position:"absolute",top:px(8),left:`calc(50% - ${px(193)})`,zIndex:400,...key("cream"),visibility:showHints&&!both&&!viewOnly?"hidden":"visible",width:44,height:44,display:"flex",alignItems:"center",justifyContent:"center"}}>
+        style={{position:"absolute",top:px(8),left:`calc(50% - ${px(193)})`,zIndex:400,...key("dark"),visibility:showHints&&!both&&!viewOnly?"hidden":"visible",width:44,height:44,display:"flex",alignItems:"center",justifyContent:"center"}}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2 2 14" stroke="currentColor" strokeWidth="3.600"/></svg>
       </button>
 
@@ -7122,26 +6977,23 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
         style={{position:"relative",transform:sceneLift?`translateY(${-sceneLift}px)`:"none",transition:reducedMotion||!sceneLift?"none":"transform 0.8s steps(9)"}}>
         {/* The shop, the machine and its screen sit behind; the tiles and typing box lie on the counter. */}
         <div style={{position:"absolute",left:0,right:0,top:crop?`calc(${px(crop)} * -1)`:0,overflow:"clip"}}>
-          <ComboStage play={play} onDone={(q)=>setPlay(cur=>cur&&q&&cur.id===q.id?null:cur)} sfx={COMBO_SFX} reducedMotion={reducedMotion}
+          <ComboStage play={play} sfx={COMBO_SFX} reducedMotion={reducedMotion}
+            onDone={(q)=>{ if(q?.name==="fix") setBroken(false); setPlay(cur=>!cur||!q||cur.id!==q.id?cur:q.name==="show"?{id:++playIdRef.current,name:"burp"}:null); }}
             rest={machineOut?"out":machineEmpty?"empty":"idle"} guts={wrongGuessCount} movies={card.movies} say={machineSays}
+            prize={flawless} thumbsDown={cardLost&&!viewOnly} broken={broken} onFix={fixTv} top={broken?"HELP. SNOW.":"PLAY"}
+            overlay={countingDown?<FilmLeaderCountdown reducedMotion={reducedMotion} onDone={()=>setCountingDown(false)}/>:null}
             clock={mode.timeLimit>0?`${Math.floor(timeLeft/60)}:${String(timeLeft%60).padStart(2,"0")}`:"3:07 AM"}
-            clockLabel={mode.timeLimit>0?"Time left":undefined} clockAlarm={mode.timeLimit>0&&timeLeft<=10&&timeLeft>0}>
+            clockLabel={mode.timeLimit>0?"Time left":undefined} clockAlarm={mode.timeLimit>0&&timeLeft<=10&&timeLeft>0}
+            status={<ComboStatus tape={cardIdx+1} total={deck.length} streak={runStreak} budget={<RollingPoints value={liveCardPts} reducedMotion={reducedMotion}/>}/>}>
             <ComboPlot text={card.mashedPlot}/>
           </ComboStage>
-          {/* Holiday lights are taped along the top of the TV, clear of the display above it. */}
-          {decor && <div style={{position:"absolute",left:0,right:0,top:px(62),height:1,zIndex:2,transform:"translateZ(0)"}}>{decor}</div>}
         </div>
-      <div style={{maxWidth:402,margin:"0 auto",position:"relative",minHeight:px(showingResult?760:0),pointerEvents:showingResult?"none":undefined}}>
-        <ComboHud tape={cardIdx+1} total={deck.length} streak={runStreak}
-          budget={(big)=><RollingPoints value={liveCardPts} reducedMotion={reducedMotion} style={big}/>}/>
-        <div style={{display:"flex",flexDirection:"column",gap:18,paddingBottom:showFooterBar?104:24,
-          ...(both&&!viewOnly?{opacity:0,transition:reducedMotion?"none":"opacity 0.25s steps(3) 0.95s"}:{}),...(showingResult?{visibility:"hidden"}:{})}}>
-        {/* Inside the column, so the pinned typing box may ride up over the scene on very short screens. */}
-        <div aria-hidden="true" style={{height:px(tight?412:viewOnly?552:562),marginBottom:-18,pointerEvents:"none"}}/>
+      <div style={{maxWidth:402,height:px(roomTall),margin:"0 auto",position:"relative",pointerEvents:"none"}}>
+        <div style={{...(both&&!viewOnly?{opacity:0,transition:reducedMotion?"none":"opacity 0.25s steps(3) 0.95s"}:{}),...(showingResult?{visibility:"hidden"}:{})}}>
         {viewOnly&&(()=>{
           const st=pickRandom("viewOnly", MSG_BANKS.viewOnly);
           return (
-            <div style={{position:"relative",margin:"0 20px 14px",background:"#EFE27A",color:"#17131C",padding:"9px 14px",textAlign:"center",transform:"rotate(-1.5deg)",boxShadow:"0 6px 12px rgba(0,0,0,0.5)",fontFamily:VT}}>
+            <div style={{position:"absolute",left:px(40),right:px(40),top:px(438-crop),background:"#EFE27A",color:"#17131C",padding:"9px 14px",textAlign:"center",transform:"rotate(-1.5deg)",boxShadow:"0 6px 12px rgba(0,0,0,0.5)",fontFamily:VT}}>
               <div style={{fontSize:25,lineHeight:1,textTransform:"uppercase"}}>{pastSkipped ? "Skipped — View Only" : st.headline}</div>
               {!pastSkipped&&<div style={{fontSize:19,lineHeight:1,marginTop:3}}>View Only</div>}
             </div>
@@ -7149,79 +7001,53 @@ function GameScreen({decor=null,mode,deck,initialState,onQuit,onComplete,reduced
         })()}
 
 
-              {/*  HANGMAN TILES — bare on the purple background, no card wrapper  */}
-              <div ref={hangmanRef} role="group" aria-label="Title letters" style={{padding:"0 18px",...(tight?{minHeight:px(116),display:"flex",alignItems:"flex-end"}:{}),...(tight&&mouthBusy&&!both?{opacity:0,transition:"opacity 0.1s steps(1)"}:{})}}>
+              {/* The title: letters cut from label stock, lying on the counter. */}
+              <div ref={hangmanRef} role="group" aria-label="Title letters" style={{position:"absolute",left:px(16),right:px(14),top:px(tilesTop-crop),height:px(tilesRoom),display:"flex",alignItems:tight?"flex-end":"flex-start",...(tight&&mouthBusy&&!both?{opacity:0,transition:"opacity 0.1s steps(1)"}:{})}}>
                 <HangmanTitle card={card} found={pastWon?[true,true]:effectiveFound} guesses={guesses} reducedMotion={reducedMotion} peek={peek}
-                  roomW={Math.min(402,window.innerWidth)-38} roomH={(tight?116:150)*sceneK}/>
+                  roomW={Math.min(402,view.w)-34*sceneK} roomH={tilesRoom*sceneK}/>
               </div>
 
-              {/*  GUESS INPUT — stays in place when it fits; on short screens (small phones,
-                  landscape, keyboard open) it stays pinned just above the bottom button bar
-                  instead of hiding behind it. 94/402 is the bar's height-to-width ratio.  */}
-              <div ref={guessDockRef} style={{position:"sticky",zIndex:50,
-                bottom:showFooterBar?"calc(min(100vw, 402px) * 94 / 402 + env(safe-area-inset-bottom, 0px))":"0px",
-                // Padding cancelled by negative margins: same layout as before, room for a backdrop.
-                margin:"-8px 0",padding:"8px 14px",
-                ...(guessDocked?{background:"linear-gradient(180deg,#14262B,#0C171A)",boxShadow:"0 -6px 14px rgba(0,0,0,0.5)"}:{})}}>
-                {/* No sound button during play: it lives on the main menu only (owner request 2026-11-04). */}
-                <GuessInput ref={guessInputRef} onSubmit={handleGuess} disabled={both||cardLost||viewOnly||countingDown} allowSingleLetterY={allowSingleLetterY}/>
-              </div>
-
-
-              {/*  GUESSED-SO-FAR CHIPS — not in the Figma mockup, but the game is unplayable
-                  without feedback on what you already tried and what it matched.  */}
+              {/* Guesses so far, newest first: without these the player can't tell what was already tried. */}
               {guesses.length>0&&(
-                <div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:-6,padding:"0 16px"}}>
+                <div style={{position:"absolute",left:px(14),right:px(14),top:px(tilesEnd-crop+3),height:px(26),display:"flex",gap:6,overflowX:"auto",scrollbarWidth:"none",pointerEvents:"auto"}}>
                   {guesses.map((g,i)=>{
-                    const state = guessStates[i] || "miss";
-                    const chipStyle = state === "match"
-                      ? {background:"#0C776E", color:"#FFFFFF", icon:<IconCheck size={10}/>} 
-                      : {background:"#A81A28", color:"#FFFFFF", icon:<IconXMark size={10}/>};
+                    const ok=guessStates[i]==="match";
                     return (
-                      <span key={i} style={{display:"inline-flex",alignItems:"center",gap:5,
-                        background:chipStyle.background,border:`2px solid ${T.border}`,
-                        borderRadius:8,padding:"6px 11px",
-                        fontFamily:FONT_FIGMA_STICKER,fontSize:11,
-                        color:chipStyle.color,textShadow:T.textShadowSticker,textTransform:"uppercase",maxWidth:"100%",overflowWrap:"anywhere",boxShadow:"0 2px 0 #1C1D21"}}>
-                        {chipStyle.icon}{g}
+                      <span key={i} style={{order:-i,flex:"none",display:"inline-flex",alignItems:"center",gap:6,padding:"0 9px",borderRadius:3,background:ok?"#0B6259":"#7E121D",border:"1px solid #08080A",boxShadow:"0 2px 5px rgba(0,0,0,0.5)",fontFamily:VT,fontSize:px(18),lineHeight:1,color:"#F6EFE0",textTransform:"uppercase",whiteSpace:"nowrap"}}>
+                        {ok?<IconCheck size={9}/>:<IconXMark size={9}/>}{g}
                       </span>
                     );
                   })}
                 </div>
               )}
-
-              {/*  HINTS MODAL  */}
-              {showHints&&!both&&!viewOnly&&(
-                <HintsModal card={card} hintsRevealed={hintsRevealed} 
-                  powerups={powerupsAllowed ? loadPowerups() : null} peekUsed={peek} freeHints={freeHints}
-                  onFreeHint={handleFreeHint} onPeek={handlePeek}
-                  onReveal={handleRevealHint} pointsLeft={currentReward} onClose={()=>setShowHints(false)} hintAnimationSrc={STICKER_ASSETS.hintAnimation}
-                  reducedMotion={reducedMotion} transitionFamily={transitionFamily}/>
-              )}
-
         </div>
+      </div>
+      </div>
+      )}
+      {/*  HINTS MODAL  */}
+      {showHints&&!both&&!viewOnly&&(
+        <HintsModal card={card} hintsRevealed={hintsRevealed} 
+          powerups={powerupsAllowed ? loadPowerups() : null} peekUsed={peek} freeHints={freeHints}
+          onFreeHint={handleFreeHint} onPeek={handlePeek}
+          onReveal={handleRevealHint} pointsLeft={currentReward} onClose={()=>setShowHints(false)} hintAnimationSrc={STICKER_ASSETS.hintAnimation}
+          reducedMotion={reducedMotion} transitionFamily={transitionFamily}/>
+      )}
 
-        {/*  FIXED BOTTOM BUTTON BAR — hints / guess / skip  */}
-        {showFooterBar&&(
-          <div ref={footerBarRef} style={{position:"fixed",bottom:0,left:0,right:0,display:"flex",alignItems:"flex-end",justifyContent:"center",zIndex:60,boxSizing:"border-box",padding:"0 env(safe-area-inset-left) max(env(safe-area-inset-bottom), 0px) env(safe-area-inset-right)",background:"linear-gradient(180deg,#26262C,#121216)",borderTop:"2px solid #000",boxShadow:"inset 0 1px 0 rgba(255,255,255,0.16), 0 -8px 20px rgba(0,0,0,0.5)"}}>
-            <div style={{position:"relative",width:"100%",maxWidth:402,aspectRatio:"402 / 94"}}>
-              <ComboKeys
-                rewind={showRewindButton?{label:"Rewind to previous card",onClick:()=>canRewind&&goToCard(activeIdx-1),disabled:!canRewind||showSkipConfirm||showHints}:null}
-                hints={{label:viewOnly?"Hints unavailable in view-only":"Open hints",onClick:()=>{ if(viewOnly) return; SFX.page(); setShowHints(true); },disabled:viewOnly,text:"Hints"}}
-                guess={{label:"Submit guess",onClick:()=>guessInputRef.current?.submit(),disabled:cardLost||both||viewOnly}}
-                right={skipEnabled||canReturnToCurrent?{label:canReturnToCurrent?"Return to current card":"Skip card",onClick:handleFooterRightAction,disabled:!canReturnToCurrent&&!canOpenSkipConfirm,back:canReturnToCurrent}:null}/>
-            </div>
-          </div>
-        )}
-      </div>
-      </div>
+      {/* The deck: typing window and keys, fixed under the player's thumbs. */}
+      {showFooterBar&&(
+        <div ref={footerBarRef} style={{position:"fixed",bottom:0,left:0,right:0,zIndex:60,paddingBottom:"env(safe-area-inset-bottom, 0px)",background:"#0A0A0C",transform:kb?`translateY(${-kb}px)`:"none"}}>
+          <ComboDeck keys={{
+            rewind:showRewindButton?{label:"Rewind to previous card",onClick:()=>canRewind&&goToCard(activeIdx-1),disabled:!canRewind||showSkipConfirm||showHints}:null,
+            hints:{label:viewOnly?"Hints unavailable in view-only":"Open hints",onClick:()=>{ if(viewOnly) return; SFX.page(); setShowHints(true); },disabled:viewOnly},
+            guess:{label:"Submit guess",onClick:()=>guessInputRef.current?.submit(),disabled:cardLost||both||viewOnly},
+            right:skipEnabled||canReturnToCurrent?{label:canReturnToCurrent?"Return to current card":"Skip card",onClick:handleFooterRightAction,disabled:!canReturnToCurrent&&!canOpenSkipConfirm,back:canReturnToCurrent}:null}}>
+            <GuessInput ref={guessInputRef} onSubmit={handleGuess} disabled={both||cardLost||viewOnly||countingDown} allowSingleLetterY={allowSingleLetterY}/>
+          </ComboDeck>
+        </div>
       )}
     </div>
   );
 }
-
-
-
 
 function EndScreen({mode,results,totalScore,dailyReplay=false,perfectRun=false,goldWon=false,onMenu,onPlayAgain,reducedMotion=false}) {
   const [copied,setCopied]=useState(false);
@@ -7695,7 +7521,7 @@ function PlotMixApp() {
       {screen==="intro"&&<IntroVideoScreen onDone={()=>setScreen(hasOnboarded()?"menu":"onboarding")}/>}
       {screen==="onboarding"&&<Onboarding onDone={()=>{markOnboarded();setScreen("menu");}} onSkip={()=>{markOnboarded();setScreen("menu");}} showSkip/>}
       {screen==="menu"&&<ModeSelect onSelect={handleModeSelect} onArcade={()=>setScreen("arcade")}/>}
-      {screen==="game"&&mode&&<GameScreen decor={holiday ? <HolidayDecor holiday={holiday} ornaments={false} reducedMotion={reducedMotion}/> : null} mode={mode} deck={deck} initialState={resumeState} onQuit={goMenu} onComplete={handleComplete} reducedMotion={reducedMotion}/>}
+      {screen==="game"&&mode&&<GameScreen mode={mode} deck={deck} initialState={resumeState} onQuit={goMenu} onComplete={handleComplete} reducedMotion={reducedMotion}/>}
       {screen==="end"&&completedRun&&<EndScreen mode={completedRun.mode} results={completedRun.results} perfectRun={completedRun.perfectRun} goldWon={completedRun.goldWon} totalScore={completedRun.totalScore} dailyReplay={completedRun.dailyReplay} onMenu={goMenu} onPlayAgain={handlePlayAgain} reducedMotion={reducedMotion}/>}
       {/* Not during play: it overlaps the Skip button and swallows its clicks,
           and the Figma gameplay frame has no floating help button. */}

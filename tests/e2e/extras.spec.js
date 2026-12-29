@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import {
   openMenu, startMode, submitGuess, currentCard, pinDailyDate, resumeStandardWithCards, waitForSave, readDeck,
 } from './helpers.js'
-import { FREE_LINES, LOST_LINES } from '../../comboLines.js'
+import { FREE_LINES, FLAWLESS_LINES, LOST_LINES } from '../../comboLines.js'
 
 const card77 = () => readDeck().find((c) => c.id === 77)
 async function finishDaily(page, { wrong = [] } = {}) {
@@ -51,7 +51,7 @@ test.describe('2. The machine reacts', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, card77().mashedTitle)
-    await screenSays(page, FREE_LINES)
+    await screenSays(page, FLAWLESS_LINES) // first guess, no hints
     await expect(page.locator('[data-combo-move]:not([data-combo-move="rest"])')).toHaveCount(0)
   })
 })

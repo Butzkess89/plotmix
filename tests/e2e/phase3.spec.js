@@ -8,7 +8,7 @@ const LONGEST_PLOT_CARD = 57
 async function typingBoxClearOfButtonBar(page) {
   return page.evaluate(() => {
     const input = document.querySelector('input[aria-label="Movie title guess"]').getBoundingClientRect()
-    const bar = document.querySelector('button[aria-label="Submit guess"]').closest('div[style*="position: fixed"]').getBoundingClientRect()
+    const bar = document.querySelector('button[aria-label="Submit guess"]').getBoundingClientRect() // the typing window is part of the deck now
     return input.top >= 0 && input.bottom <= bar.top
   })
 }

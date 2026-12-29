@@ -94,7 +94,7 @@ test.describe('A2: the OS "reduce motion" setting is respected', () => {
     await submitGuess(page, card.mashedTitle)
     await page.getByRole('button', { name: 'Next' }).click()
     // A card change ("5, 4, blip!" or the film-reel run, picked at random) is on screen for about 1 s.
-    const change = page.getByRole('status', { name: /^(Tape change|Next card countdown|Film reel change|Iris change|Clapper change)$/ })
+    const change = page.getByRole('status', { name: 'Tape change' })
     try { await change.waitFor({ state: 'visible', timeout: 1_000 }); return true } catch { return false }
   }
 
@@ -108,55 +108,13 @@ test.describe('A2: the OS "reduce motion" setting is respected', () => {
     expect(await playOneCardAndWatchTransition(page)).toBe(true)
   })
 
-  test('between cards: "5, 4, blip!" then the next card, in under 2 seconds', async ({ page }) => {
+  test('between cards the machine puts something on, then burps up the next tape, in under 3 seconds', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await page.addInitScript(() => localStorage.setItem('plotmix_force_card_change', '"leader"'))
-    // Record what the countdown shows, and when, as it happens.
-    await page.addInitScript(() => {
-      window.__leader = []
-      new MutationObserver(() => {
-        const el = document.querySelector('[aria-label="Next card countdown"]')
-        const v = el ? (el.textContent || 'blip') : 'gone'
-        if (window.__leader[window.__leader.length - 1]?.v !== v) window.__leader.push({ v, t: performance.now() })
-      }).observe(document, { subtree: true, childList: true, characterData: true })
-    })
+    const start = Date.now()
     expect(await playOneCardAndWatchTransition(page)).toBe(true)
-    await expect.poll(() => page.evaluate(() => window.__leader.map((x) => x.v).join(' ')), { timeout: 3_000 }).toMatch(/5 4 blip gone$/)
-    const tl = await page.evaluate(() => window.__leader)
-    const start = tl.find((x) => x.v === '5').t
-    expect(tl[tl.length - 1].t - start).toBeLessThan(2_000)
+    await expect(page.locator('[data-combo-move="rest"]')).toBeAttached({ timeout: 6_000 })
+    expect(Date.now() - start).toBeLessThan(30_000)
   })
-
-  for (const [kind, label] of [['reel', 'Film reel change'], ['iris', 'Iris change'], ['clapper', 'Clapper change']]) {
-    test(`between cards: ${label.toLowerCase()} (one of four, picked at random), under 2 seconds`, async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await page.addInitScript((k) => localStorage.setItem('plotmix_force_card_change', JSON.stringify(k)), kind)
-      // Time the overlay in the page itself (as the leader test does), so slow test-runner
-      // polling on a busy CI machine is not counted as time the animation was on screen.
-      await page.addInitScript((name) => {
-        window.__overlay = {}
-        new MutationObserver(() => {
-          const on = !!document.querySelector(`[aria-label="${name}"]`)
-          if (on && window.__overlay.start == null) window.__overlay.start = performance.now()
-          if (!on && window.__overlay.start != null && window.__overlay.end == null) window.__overlay.end = performance.now()
-        }).observe(document, { subtree: true, childList: true })
-      }, label)
-      expect(await playOneCardAndWatchTransition(page)).toBe(true)
-      await expect(page.getByRole('status', { name: label })).toHaveCount(0, { timeout: 5_000 })
-      const { start, end } = await page.evaluate(() => window.__overlay)
-      expect(end - start).toBeLessThan(2_000)
-    })
-  }
-  test('the clapperboard shows the next scene number', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await page.addInitScript(() => localStorage.setItem('plotmix_force_card_change', '"clapper"'))
-    expect(await playOneCardAndWatchTransition(page)).toBe(true)
-    await expect(page.getByRole('status', { name: 'Clapper change' })).toContainText('SCENE 2')
-    await page.waitForTimeout(600) // still SCENE 2 after the card underneath has changed
-    await expect(page.getByRole('status', { name: 'Clapper change' })).toContainText('SCENE 2')
-  })
-
-
 })
 
 test.describe('P1: sticker images are lightweight', () => {

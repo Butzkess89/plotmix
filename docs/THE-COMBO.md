@@ -11,25 +11,32 @@ talks, its slot is its mouth.**
 - Humour is deadpan. The machine never hints at how close a guess was. Jokes name no real people or companies.
 
 ## Where things are
-- `Combo.jsx`: the scene, screen, display, keys, receipt. `comboLines.js`: what it says.
-- `public/combo/*.webp`: pre-rendered frames (under 0.5 MB together). Rebuild: `docs/lab/film/`
-  (`python3 game.py all 1.5 30`, `game.py plate 2 64`, then `pack.py`; needs `pip install bpy`, paths at the top).
+- `Combo.jsx`: the shot, the screen, the moves, the slap, the deck, the receipt.
+- `ComboShows.jsx`: what plays between tapes. `comboLines.js`: everything it says.
+- `public/combo/*.webp`: pre-rendered frames. Rebuild with `docs/lab/film/` (`game2.py` then `pack2.py`; needs
+  `pip install bpy`, paths at the top). **Use the mockup's camera and lights. Do not flatten them.**
+- Controls belong to the photograph: the deck and the letter tiles are rendered. Don't put web buttons over the shot.
 - `PlotMix.jsx` still owns rules, scoring, saves and wording. None of those changed.
 
 ## Round map
 | Moment | What the machine does |
 |---|---|
-| New tape | Eats two movies, burps the mix. A tap skips it. Speed Run only burps, because the clock is running. |
-| Wrong guess | Chews, refuses on screen. More film spills out with each miss. |
+| First tape | Eats two movies, burps the mix. A tap skips it. |
+| Between tapes | One of eight, never one of the last three: countdown leader, colour bars, goose test card, channel surfing, rewind, switching itself off, rolling picture, or a meal. Speed Run only burps, because the clock is running. |
+| Wrong guess | Chews, refuses. More film spills out with each miss. |
 | One movie named | "OK. THAT'S ONE." |
-| Hints | A strip of film pulled from its mouth; frames light up when paid for. |
+| Static, once per game | The picture goes to snow; a gloved arm slaps the set. Tapping the TV slaps it sooner. Never while typing, in Speed Run, or with reduced motion. |
+| Tapped | Complains in its top corner. Left alone, it mutters there. Never over the plot. |
 | Solved | Spits out both movies, labelled, and prints a receipt. |
-| Lost, skipped, timed out | Swallows them. |
-| 30 seconds idle | "STILL THERE?" (replaces the usher) |
+| Flawless (first guess, no hints) | Also hands over the shop's one prize. |
+| Lost | Swallows them. The arm gives a thumbs-down. |
 
-## Replaced on the play screen
-Clapperboard, crowd, film burn, camera flashes, win and hint video clips, purple popups, the random card
-changes. The curtains and the tomato stay.
+## Rights (checked 2026-12-30; not legal advice)
+- **No troll dolls.** Their US copyright was restored (Troll Co. v. Uneeda, 2d Cir. 2007) and DreamWorks bought the
+  brand. Our prize is an original: purple, one eye, one tooth, green tape for hair, a "NOT BAD" medal.
+- Colour bars, countdown leaders and "please stand by" are generic. Ours are drawn from scratch.
+- **Not the Indian-head card.** It is described as public domain in the US, but that isn't certain everywhere, and
+  the portrait is a poor fit. Ours has a goose.
 
 ## Still in the old look
-Home, end screen, Popcorn Panic, onboarding, streak offer, badges, six holidays' decorations.
+Home, end screen, Popcorn Panic, onboarding, streak offer, badges.

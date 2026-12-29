@@ -2,7 +2,10 @@
 // is how it talks, its slot is its mouth. Everything here is pre-rendered stop-motion with live text
 // on top; the renders come from docs/lab/film. Rules, scoring and saves live in PlotMix.jsx.
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-export { NO_LINES, LOST_LINES, FREE_LINES } from "./comboLines.js";
+import { MUTTER_LINES, POKED_LINES } from "./comboLines.js";
+import { SHOWS, Snow } from "./ComboShows.jsx";
+export * from "./comboLines.js";
+export { nextShow, Leader } from "./ComboShows.jsx";
 
 export const VT = "'VT323','Courier New',monospace";
 export const PEN = "'Permanent Marker','Comic Sans MS',cursive";
@@ -19,6 +22,10 @@ export const key = (c = "cream") => {
   return { background: `linear-gradient(180deg, ${a}, ${b}) ${b}`, color: ink, border: "1px solid #050507", borderRadius: 7, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.45), 0 4px 0 ${edge}, 0 6px 10px rgba(0,0,0,0.55)`, fontFamily: DISPLAY, textTransform: "uppercase", cursor: "pointer", padding: 0, touchAction: "manipulation" };
 };
 
+// The scene is 402 x 960: the shelf and neon, the TV from y=130, its screen at (35,164) 332 x 250,
+// the mouth at 390-720, the counter edge at 697. The deck (402 x 168) is fixed to the bottom of the phone.
+export const DECK_H = 168;
+const MOUTH_Y = 390, MOUTH_H = 330;
 // Each move: its sheet, first frame, frame count, time per frame. 12-ish pictures a second, on purpose.
 const MOVES = {
   eat:  { sheet: "eat",  of: 23, from: 0,  n: 23, ms: 72 },
@@ -26,13 +33,17 @@ const MOVES = {
   chew: { sheet: "chew", of: 5,  from: 0,  n: 10, ms: 85 },
   spit: { sheet: "spit", of: 10, from: 0,  n: 10, ms: 95 },
   gulp: { sheet: "gulp", of: 7,  from: 0,  n: 7,  ms: 125 },
+  fix:  { arm: [0, 1, 2, 3, 4, 5, 1, 2, 4, 6, 6, 5, 7, 8, 9, 8, 9, 8, 10, 11], n: 20, ms: 95, slaps: [3, 8] },
 };
+const THUMB_DOWN = [11, 10, 12, 13, 12, 13, 12, 13, 12, 12, 10, 11];
+const ARM_OF = 14, TOY_OF = 8;
 const JOLT = [[2, -1, 0.35], [-3, 1, -0.4], [1, 2, 0.25], [-1, -2, -0.3], [3, 0, 0.4]];
 const eatLine = (f) => f < 1 ? ["STOP", "OOH."] : f < 8 ? ["PLAY", "CHOMP."] : f < 9 ? ["STOP", "ANOTHER?"] : f < 16 ? ["PLAY", "CHOMP."] : f < 20 ? ["REC", "MIXING..."] : ["EJECT", "BURP."];
+const sheet = (name, i, of) => ({ backgroundImage: `url(${ART}${name}.webp)`, backgroundRepeat: "no-repeat", backgroundSize: `100% ${of * 100}%`, backgroundPosition: `0 ${of > 1 ? i / (of - 1) * 100 : 0}%` });
 
 export function preloadCombo() {
   if (typeof Image === "undefined") return;
-  ["eat", "chew", "spit", "gulp", "idle-0", "idle-1", "idle-2", "idle-3", "out"].forEach((n) => { const i = new Image(); i.src = `${ART}${n}.webp`; });
+  ["eat", "chew", "spit", "gulp", "idle-0", "idle-1", "idle-2", "idle-3", "out", "arm", "toy", "tiles", "deck-a", "deck-b", "deck-c", "deck-d", "deck-e"].forEach((n) => { const i = new Image(); i.src = `${ART}${n}.webp`; });
 }
 
 // Handwriting that always fits its label.
@@ -52,10 +63,25 @@ function PenLabel({ text, x, y, w, h, deg }) {
   );
 }
 
-// play: {id, name, say:[top, text, small], hold}; rest: "idle" | "out" | "empty".
-export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "PLAY", clock = "3:07 AM", clockLabel, clockAlarm = false, movies = [], children, reducedMotion = false, sfx = {}, onDone }) {
+// The shop's one prize, for a flawless solve: first guess, no hints. An original toy, not a troll.
+function Toy({ reducedMotion, sfx }) {
+  const [i, setI] = useState(reducedMotion ? 7 : 0);
+  useEffect(() => { if (i === 1) sfx.boing?.(); if (i >= 7) return; const id = setTimeout(() => setI(i + 1), i ? 90 : 60); return () => clearTimeout(id); }, [i]);
+  return (
+    <div role="img" aria-label="A lumpy one-eyed toy with green tape for hair. Its medal says: not bad." data-toy="" style={{ position: "absolute", left: px(212), top: px(462), width: px(201), height: px(170) }}>
+      <div style={{ position: "absolute", left: "20%", right: "22%", bottom: "13%", height: "12%", borderRadius: "50%", background: "radial-gradient(closest-side, rgba(0,0,0,.75), transparent)" }} />
+      <div style={{ position: "absolute", inset: 0, ...sheet("toy", i, TOY_OF) }} />
+    </div>
+  );
+}
+
+// play: {id, name, say:[top, text, small], hold, show}; rest: "idle" | "out" | "empty".
+export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "PLAY", clock = "3:07 AM", clockLabel, clockAlarm = false, status, movies = [], prize = false, thumbsDown = false, broken = false, onFix, overlay, children, reducedMotion = false, sfx = {}, onDone }) {
   const [f, setF] = useState(-1);            // frame of the current move, -1 = resting
   const [held, setHeld] = useState(null);     // the line stays up a moment after the move
+  const [mutter, setMutter] = useState(null); // back-talk, in the corner so it never covers the plot
+  const [poke, setPoke] = useState(0);
+  const [thumb, setThumb] = useState(-1);
   const doneRef = useRef(onDone); doneRef.current = onDone;
   const timers = useRef([]);
   const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
@@ -64,6 +90,11 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
     if (!play) return;
     clear();
     const m = MOVES[play.name], hold = play.hold ?? 0;
+    if (play.name === "show") {
+      setF(-1); setHeld(null);
+      timers.current.push(setTimeout(finish, SHOWS[play.show][1]));
+      return clear;
+    }
     if (reducedMotion || !m) {
       setF(-1); setHeld(play.say || null);
       timers.current.push(setTimeout(finish, play.say ? Math.max(1100, hold) : 0));
@@ -72,11 +103,12 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
     const step = (i) => {
       if (i >= m.n) { setF(-1); setHeld(play.say || null); timers.current.push(setTimeout(finish, hold)); return; }
       setF(i);
-      const k = m.from + i;
+      const k = (m.from || 0) + i;
       if (play.name === "eat" || play.name === "burp") { if (k === 0 || k === 8) sfx.clunk?.(); else if (k < 16 && k % 2) sfx.chomp?.(); else if (k === 16) sfx.mix?.(); else if (k === 20) sfx.burp?.(); }
       else if (play.name === "chew") { if (i % 2 === 0) sfx.chomp?.(); }
       else if (play.name === "spit") { if (i === 1) sfx.mix?.(); if (i === 4 || i === 7) sfx.clunk?.(); }
       else if (play.name === "gulp") { if (i < 5 && i % 2 === 0) sfx.chomp?.(); if (i === 6) sfx.burp?.(); }
+      else if (play.name === "fix") { if (m.slaps.includes(i)) sfx.slap?.(); }
       timers.current.push(setTimeout(() => step(i + 1), m.ms));
     };
     if (play.name === "eat") setF(0); // while the curtains open, the first movie is already waiting
@@ -84,84 +116,119 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
     return clear;
   }, [play?.id]);
 
+  // Left alone, it talks to itself.
+  const quiet = !play && !say && !broken && !overlay;
+  useEffect(() => {
+    if (!quiet) return;
+    const id = setInterval(() => { setMutter(pickLine(MUTTER_LINES)); }, 13000);
+    return () => clearInterval(id);
+  }, [quiet]);
+  useEffect(() => { if (!mutter) return; const id = setTimeout(() => setMutter(null), 2300); return () => clearTimeout(id); }, [mutter]);
+  useEffect(() => { if (!poke) return; const id = setTimeout(() => setPoke(0), 170); return () => clearTimeout(id); }, [poke]);
+  useEffect(() => {
+    if (!thumbsDown || reducedMotion) { setThumb(-1); return; }
+    let i = 0; const go = () => { setThumb(i < THUMB_DOWN.length ? THUMB_DOWN[i] : -1); if (i++ < THUMB_DOWN.length) id = setTimeout(go, 110); };
+    let id = setTimeout(go, 700); return () => clearTimeout(id);
+  }, [thumbsDown, reducedMotion]);
+  const touch = (e) => {
+    const b = e.currentTarget.getBoundingClientRect(), k = b.width / 402, x = (e.clientX - b.left) / k, y = (e.clientY - b.top) / k;
+    if (x < 10 || x > 392 || y < 130 || y > 440) return;
+    if (broken) { onFix?.(); return; }
+    if (!quiet) return;
+    setPoke(1 + Math.floor(Math.random() * 4)); setMutter(pickLine(POKED_LINES)); sfx.clunk?.();
+  };
+
   const m = play && f >= 0 ? MOVES[play.name] : null;
-  const frame = m ? (m.from + f) % m.of : 0;
-  const rough = m && (play.name === "chew" || (m.sheet === "eat" && frame > 0 && frame !== 8) || (play.name === "spit" && f < 4) || (play.name === "gulp" && f < 5));
-  const j = rough ? (m.sheet === "eat" && frame === 20 ? [0, 6, -0.8] : JOLT[f % 5]) : [0, 0, 0];
-  const line = m && m.sheet === "eat" ? eatLine(frame) : (m && play.say) || held || say;
+  const mouth = m && m.sheet ? m : null;
+  const frame = mouth ? (m.from + f) % m.of : 0;
+  const arm = m?.arm ? m.arm[Math.min(f, m.n - 1)] : thumb;
+  const hit = m?.slaps?.some((k) => f === k || f === k + 1);
+  const mended = m?.arm && f > m.slaps[1];
+  const rough = mouth && (play.name === "chew" || (m.sheet === "eat" && frame > 0 && frame !== 8) || (play.name === "spit" && f < 4) || (play.name === "gulp" && f < 5));
+  const j = reducedMotion ? [0, 0, 0] : hit ? [-3, 5, -0.9] : poke ? JOLT[poke] : rough ? (m.sheet === "eat" && frame === 20 ? [0, 6, -0.8] : JOLT[f % 5]) : [0, 0, 0];
+  const eating = mouth?.sheet === "eat";
+  const line = eating ? eatLine(frame) : mended ? ["PLAY", play.say[1]] : (mouth && play.say) || held || say;
+  const snowy = broken && !mended;
   const still = rest === "out" ? "out" : rest === "empty" ? null : `idle-${Math.min(3, guts)}`;
+  const Show = play?.name === "show" ? SHOWS[play.show][0] : null;
+  const osd = { fontSize: px(19), lineHeight: 1 };
+  const topText = line ? line[0] : mutter || top;
   return (
-    <div style={{ position: "relative", width: px(402), height: px(1000), margin: "0 auto", transform: `translate(${j[0]}px, ${j[1]}px) rotate(${j[2]}deg)`, transformOrigin: "50% 30%" }}>
+    <div style={{ position: "relative", width: px(402), height: px(960), margin: "0 auto", transform: `translate(${j[0]}px, ${j[1]}px) rotate(${j[2]}deg)`, transformOrigin: "50% 57%" }}>
       <img src={`${ART}shop.webp`} alt="" aria-hidden="true" draggable="false" fetchpriority="high" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", userSelect: "none", pointerEvents: "none" }} />
-      {m?.sheet === "eat" && <span role="status" aria-label="Tape change" className="sr-only">The machine eats two movies.</span>}
-      {(m || still) && <div aria-hidden="true" data-combo-move={m ? play.name : "rest"} style={{ position: "absolute", left: 0, top: px(402), width: "100%", height: px(300), pointerEvents: "none",
-        backgroundImage: `url(${ART}${m ? m.sheet : still}.webp)`, backgroundRepeat: "no-repeat", backgroundSize: m ? `100% ${m.of * 100}%` : "100% 100%", backgroundPosition: m ? `0 ${m.of > 1 ? frame / (m.of - 1) * 100 : 0}%` : "0 0",
-        WebkitMaskImage: "linear-gradient(180deg, transparent 0, #000 4%, #000 86%, transparent 100%)", maskImage: "linear-gradient(180deg, transparent 0, #000 4%, #000 86%, transparent 100%)" }} />}
-      {rest === "out" && !m && movies.length === 2 && (<>
-        <PenLabel text={movies[0]} x={39.4} y={557.1} w={229.7} h={40} deg={1.25} />
-        <PenLabel text={movies[1]} x={36} y={617.5} w={231.7} h={40} deg={-1.85} />
+      {(eating || Show) && <span role="status" aria-label="Tape change" className="sr-only">The machine eats two movies.</span>}
+      {(mouth || still) && <div aria-hidden="true" data-combo-move={m || Show ? play.name : "rest"} style={{ position: "absolute", left: 0, top: px(MOUTH_Y), width: "100%", height: px(MOUTH_H), pointerEvents: "none",
+        ...(mouth ? sheet(m.sheet, frame, m.of) : { backgroundImage: `url(${ART}${still}.webp)`, backgroundSize: "100% 100%" }),
+        WebkitMaskImage: "linear-gradient(180deg, transparent 0, #000 5%, #000 90%, transparent 100%)", maskImage: "linear-gradient(180deg, transparent 0, #000 5%, #000 90%, transparent 100%)" }} />}
+      {rest === "out" && !mouth && movies.length === 2 && (<>
+        <PenLabel text={movies[0]} x={4.7} y={553.3} w={216.3} h={36.8} deg={1.7} />
+        <PenLabel text={movies[1]} x={5} y={610.5} w={219.8} h={36.5} deg={-2.4} />
       </>)}
-      {/* The screen: 344 x 294 at (29, 99). */}
-      <div style={{ position: "absolute", left: px(29), top: px(99), width: px(344), height: px(294), color: "#F4F6FF", fontFamily: VT, textShadow: "0 0 6px rgba(200,215,255,0.55)" }}>
-        <div style={{ position: "absolute", left: px(20), right: px(20), top: px(11), display: "flex", justifyContent: "space-between", fontSize: px(21), lineHeight: 1 }}>
-          <span aria-hidden="true">{line ? line[0] : top}{(line ? line[0] : top) === "PLAY" ? " ►" : ""}</span>
-          <span aria-label={clockLabel} aria-hidden={clockLabel ? undefined : "true"} style={{ ...(clockLabel ? { fontSize: px(32) } : {}), ...(clockAlarm ? { color: "#FFE14A", animation: reducedMotion ? "none" : "comboBlink 1s steps(2) infinite" } : {}) }}>{clock}</span>
-        </div>
-        <div style={{ position: "absolute", left: px(18), right: px(18), top: px(38), bottom: px(14), display: "flex", flexDirection: "column", justifyContent: "center", opacity: line ? 0 : 1 }}>{children}</div>
-        {line && (
-          <div role={m?.sheet === "eat" ? undefined : "status"} style={{ position: "absolute", inset: `${px(38)} ${px(14)} ${px(14)}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", fontSize: px(line[1].length > 34 ? 33 : line[1].length > 12 ? 41 : 56), lineHeight: 1.02 }}>
-            <span>{line[1]}</span>
-            {line[2] && <span style={{ fontSize: px(23), marginTop: px(12), opacity: 0.92 }}>{line[2]}</span>}
+      {rest === "out" && !mouth && prize && <Toy reducedMotion={reducedMotion} sfx={sfx} />}
+      {/* The screen. The words sit under the glass: tube glow, scan lines, then the room's reflection. */}
+      {(Show || snowy || overlay) && <div aria-hidden="true" style={{ position: "absolute", left: px(31), top: px(160), width: px(340), height: px(258), borderRadius: px(12), background: "#060608" }} />}
+      <div style={{ position: "absolute", left: px(35), top: px(164), width: px(332), height: px(250), overflow: "hidden", borderRadius: `${px(12)} / ${px(10)}`, clipPath: "polygon(0.8% 2.5%, 25% 0.5%, 75% 0.5%, 99.2% 2.5%, 99% 50%, 97.6% 97.5%, 50% 99.6%, 2.4% 97.5%, 1% 50%)", color: "#D3DAF4", fontFamily: VT, fontSize: px(16), textShadow: "0.700px 0 rgba(255,70,90,0.45), -0.700px 0 rgba(70,210,255,0.45), 0 0 7px rgba(175,195,255,0.55)" }}>
+        <div style={{ position: "absolute", inset: 0, ...(snowy ? { animation: "comboGarble 0.5s steps(4) infinite", filter: "blur(0.800px)" } : {}) }}>
+          <div style={{ position: "absolute", left: px(24), right: px(24), top: px(17), display: "flex", justifyContent: "space-between", gap: 8, ...osd }}>
+            <span aria-hidden="true" style={{ whiteSpace: "nowrap" }}>{topText}{topText === "PLAY" ? <svg width="0.750em" height="0.750em" viewBox="0 0 10 10" style={{ marginLeft: "0.400em" }}><path d="M0 0L10 5L0 10Z" fill="currentColor" /></svg> : ""}</span>
+            <span aria-label={clockLabel} aria-hidden={clockLabel ? undefined : "true"} style={{ whiteSpace: "nowrap", ...(clockLabel ? { fontSize: px(29), marginTop: px(-5) } : {}), ...(clockAlarm ? { color: "#FFE14A", animation: reducedMotion ? "none" : "comboBlink 1s steps(2) infinite" } : {}) }}>{clock}</span>
           </div>
-        )}
-        <div aria-hidden="true" style={{ position: "absolute", inset: `0 ${px(3)}`, borderRadius: px(12), pointerEvents: "none", background: "repeating-linear-gradient(180deg, rgba(0,0,0,0.16) 0 1px, rgba(0,0,0,0) 1px 3px)" }} />
+          <div style={{ position: "absolute", left: px(17), right: px(17), top: px(37), bottom: px(35), display: "flex", flexDirection: "column", justifyContent: "center", opacity: line ? 0 : 1 }}>{children}</div>
+          {line && (
+            <div role={eating ? undefined : "status"} style={{ position: "absolute", inset: `${px(38)} ${px(20)}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", fontSize: px(line[1].length > 34 ? 29 : line[1].length > 12 ? 35 : 48), lineHeight: 1.02 }}>
+              <span>{line[1]}</span>
+              {line[2] && <span style={{ fontSize: px(21), marginTop: px(10), opacity: 0.92 }}>{line[2]}</span>}
+            </div>
+          )}
+          <div style={{ position: "absolute", left: px(24), right: px(24), bottom: px(15), display: "flex", justifyContent: "space-between", ...osd }}>{status}</div>
+        </div>
+        {Show && <Show key={play.id} sfx={sfx} />}
+        {overlay}
+        {snowy && !reducedMotion && <Snow strength={0.74} />}
+        {snowy && reducedMotion && <div style={{ position: "absolute", inset: 0, background: "#8b8f98" }} />}
+        <div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "repeating-linear-gradient(180deg, rgba(0,0,0,0.2) 0 1px, rgba(0,0,0,0) 1px 3px), radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 58%, rgba(0,4,30,0.5) 100%)" }} />
         {rough && play.name === "chew" && <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, top: `${(f * 23) % 80}%`, height: px(26), background: "linear-gradient(180deg, transparent, rgba(255,255,255,0.35), transparent)" }} />}
       </div>
+      <div aria-hidden="true" style={{ position: "absolute", left: 0, top: px(150), width: "100%", height: px(280), backgroundImage: `url(${ART}gloss.webp)`, backgroundSize: "100% 100%", mixBlendMode: "screen", pointerEvents: "none", clipPath: `inset(${px(14)} ${px(36)} ${px(17)})` }} />
+      {arm >= 0 && <div aria-hidden="true" data-arm="" style={{ position: "absolute", left: 0, top: 0, width: "100%", height: px(400), pointerEvents: "none", filter: "drop-shadow(-6px 12px 8px rgba(0,0,0,.55))", ...sheet("arm", arm, ARM_OF) }} />}
+      {(quiet || broken) && <div data-tv="" onPointerDown={touch} style={{ position: "absolute", inset: 0 }} />}
+      {broken && <button onClick={onFix} className="sr-only">Slap the TV to fix it</button>}
     </div>
   );
 }
+const lastLine = {};
+export function pickLine(list) { const pool = list.filter((l) => l !== lastLine[list[0]]); return (lastLine[list[0]] = pool[Math.floor(Math.random() * pool.length)]); }
 
 // The plot, set as large as the screen allows.
 export function ComboPlot({ text }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
-    const fit = () => { let n = 28; do { el.style.fontSize = px(n); n -= 0.5; } while (n > 14 && el.offsetHeight > el.parentElement.clientHeight); };
+    const fit = () => { let n = 25; do { el.style.fontSize = px(n); n -= 0.5; } while (n > 14 && el.offsetHeight > el.parentElement.clientHeight); };
     fit(); let on = true; document.fonts?.ready.then(() => on && fit());
     window.addEventListener("resize", fit);
     return () => { on = false; window.removeEventListener("resize", fit); };
   }, [text]);
-  return <p ref={ref} style={{ margin: 0, fontFamily: VT, lineHeight: 1.06, textAlign: "center", letterSpacing: "0.01em" }}>{text}</p>;
+  return <p ref={ref} style={{ margin: 0, fontFamily: VT, lineHeight: 1.03, textAlign: "center" }}>{text}</p>;
 }
 
-export function ComboHud({ tape, total, streak, budget }) {
-  const small = { fontSize: px(14), lineHeight: 1, opacity: 0.75, letterSpacing: "0.06em" }, big = { fontSize: px(27), lineHeight: 1, whiteSpace: "nowrap" };
-  const cell = { display: "flex", flexDirection: "column", alignItems: "center", gap: px(1) };
-  return (
-    <div style={{ position: "absolute", left: px(58), right: px(12), top: px(9), height: px(48), zIndex: 3, ...VFD, display: "flex", alignItems: "center", justifyContent: "space-around" }}>
-      <div role="img" aria-label={`Scene ${tape} of ${total}`} style={cell}><span style={small}>TAPE</span><span style={big}>{tape}/{total}</span></div>
-      <div aria-label="Studio budget" style={cell}><span aria-hidden="true" style={small}>BUDGET</span>{budget(big)}</div>
-      <div aria-label={`Streak: ${streak}`} style={cell}><span aria-hidden="true" style={small}>STREAK</span><span style={{ ...big, fontSize: px(21), paddingTop: px(3) }}>{streak} in a row</span></div>
-    </div>
-  );
+export function ComboStatus({ tape, total, streak, budget }) {
+  return (<>
+    <span role="img" aria-label={`Scene ${tape} of ${total}`}>TAPE {tape}/{total}</span>
+    <span aria-label={`Streak: ${streak}`}>{streak} in a row</span>
+    <div aria-label="Studio budget">{budget}</div>
+  </>);
 }
 
-const Icon = ({ d, w = 26, h = 18 }) => <svg width={w} height={h} viewBox="0 0 26 18" aria-hidden="true" style={{ display: "block" }}><path d={d} fill="currentColor" /></svg>;
-const REW = "M12 1 1 9l11 8zM25 1 14 9l11 8z", FWD = "M1 1l11 8L1 17zM14 1l11 8-11 8z", EJ = "M13 0 25 11H1zM1 14h24v4H1z", EYE = "M13 1C6 1 1 9 1 9s5 8 12 8 12-8 12-8-5-8-12-8zm0 12.500a4.500 4.500 0 1 1 0-9 4.500 4.500 0 0 1 0 9z";
-// Kept outside ComboKeys: a component made inside would be rebuilt on every refresh and lose taps.
-const K = ({ b, icon, text, color, grow = 1 }) => (
-  <button aria-label={b.label} onClick={b.onClick} disabled={b.disabled} className="combo-key"
-    style={{ ...key(color), flex: `${grow} 1 0`, minWidth: 0, height: 58, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, opacity: b.disabled ? 0.45 : 1, cursor: b.disabled ? "not-allowed" : "pointer" }}>
-    {icon}<span aria-hidden="true" style={{ fontSize: grow > 1 ? 19 : 10.5, lineHeight: 1 }}>{text}</span>
-  </button>
-);
-export function ComboKeys({ rewind, hints, guess, right }) {
+// The deck under your thumbs. The keys are in the photograph; these are the places to press.
+const KEYS = { a: [["hints", 14, 82], ["guess", 106, 190], ["right", 306, 82]], b: [["rewind", 12, 76], ["hints", 96, 76], ["guess", 180, 126], ["right", 314, 76]], c: [["hints", 14, 82], ["guess", 106, 282]], e: [["rewind", 12, 76], ["hints", 96, 76], ["guess", 180, 210]] };
+export function ComboDeck({ keys, children }) {
+  const base = keys.rewind ? (keys.right ? "b" : "e") : keys.right ? "a" : "c";
+  const art = base === "b" && keys.right.back ? "d" : base;
   return (
-    <div style={{ width: "100%", maxWidth: 402, height: "100%", boxSizing: "border-box", fontFamily: DISPLAY, padding: "14px 14px 0", display: "flex", gap: 9, alignItems: "flex-start" }}>
-      {rewind && <K b={rewind} icon={<Icon d={REW} />} text="Rewind" />}
-      <K b={hints} icon={<Icon d={EYE} />} text={hints.text} />
-      <K b={guess} text="Guess" color="red" grow={2.5} />
-      {right && <K b={right} icon={<Icon d={right.back ? FWD : EJ} />} text={right.back ? "Back" : "Skip"} />}
+    <div style={{ position: "relative", width: px(402), height: px(DECK_H), margin: "0 auto", backgroundImage: `url(${ART}deck-${art}.webp)`, backgroundSize: "100% 100%", boxShadow: "0 -10px 24px rgba(0,0,0,0.7)" }}>
+      <div style={{ position: "absolute", left: px(20), right: px(20), top: px(15), height: px(45) }}>{children}</div>
+      {KEYS[base].map(([name, x, w]) => { const b = keys[name]; return <button key={name} aria-label={b.label} onClick={b.onClick} disabled={b.disabled} className="deck-key" style={{ position: "absolute", left: px(x), top: px(74), width: px(w), height: px(66), padding: 0, border: 0, borderRadius: 7, background: b.disabled ? "rgba(6,6,9,0.58)" : "transparent", cursor: b.disabled ? "not-allowed" : "pointer", touchAction: "manipulation" }} />; })}
     </div>
   );
 }
