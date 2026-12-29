@@ -5239,10 +5239,10 @@ function PopcornBox({x = null, charged = false, catches = 0, reducedMotion = fal
               animation:buttered && !reducedMotion ? "butterShine 1.2s ease-in-out infinite" : "none"}}/>
           {charged && <span aria-hidden="true" style={{position:"absolute",left:mid - 62,bottom:BUCKET_H * 0.32 + 13 - 62,width:124,height:124,borderRadius:"50%",
             background:"radial-gradient(circle, #FFFFFF 0 14%, rgba(255,250,170,1) 24%, rgba(255,226,80,0.85) 38%, rgba(255,190,60,0.45) 54%, rgba(255,170,60,0) 70%)",
-            animation:"laserHalo 1.4s ease-in-out infinite"}}/>}
+            opacity:0.55,animation:reducedMotion ? "none" : "laserHalo 1.4s ease-in-out infinite"}}/>}
           <span aria-hidden="true" data-laser-light={charged ? "on" : "off"} style={{position:"absolute",left:mid - 13,bottom:BUCKET_H * 0.32,width:26,height:26,borderRadius:"50%",
             background:charged ? "radial-gradient(circle at 40% 40%, #FFFFFF 0 22%, #FF6F93 42%, #FF2E63 70%, #D3104A 100%)" : "radial-gradient(circle at 35% 35%, #BFC3CC 0 18%, #5B5F6A 45%, #2A2D35 100%)",
-            border:"2px solid #1C1D21",boxSizing:"border-box",animation:charged ? "laserReady 1.4s ease-in-out infinite" : "none"}}/>
+            border:"2px solid #1C1D21",boxSizing:"border-box",animation:charged && !reducedMotion ? "laserReady 1.4s ease-in-out infinite" : "none"}}/>
           {catches >= POPCORN_STAGES.length - 2 && !reducedMotion && SPILL_KERNELS.map(([sx, sy, rot], i) => (
             <span key={`${catches}-${i}`} data-spill="" aria-hidden="true" style={{position:"absolute",left:mid - 9,bottom:BUCKET_H - 14,width:18,height:16,
               "--dx":`${sx}px`,"--dy":`${sy}px`,"--rot":`${rot}deg`,animation:`popcornSpill 0.8s cubic-bezier(.2,.8,.3,1) ${i * 35}ms both`}}>
@@ -5459,7 +5459,7 @@ function ArcadeScreen({onBack, reducedMotion=false, embedded=false}) {
       if (bucketXRef.current === null) { bucketXRef.current = W / 2; setBucketX(W / 2); }
       const now = Date.now();
       const left = startedAt + ARCADE_GAME_MS - now;
-      if (left <= 0) { setTimeLeft(0); finish("time"); return; }
+      if (left <= 0) { setTimeLeft(0); if (nachoRef.current.until) cashNachos(now); finish("time"); return; }
       setTimeLeft(Math.ceil(left / 1000));
       const lv = levelNow();
       // Every 5 seconds survived is a new level: announce it, since it's faster from here.
@@ -5511,13 +5511,7 @@ function ArcadeScreen({onBack, reducedMotion=false, embedded=false}) {
         if (changed || M.list.length !== before) setSmears(M.list.slice());
       }
       // The nacho tower cashes in when its time is up.
-      if (nachoRef.current.until && now >= nachoRef.current.until) {
-        const n = nachoRef.current.chips;
-        const dbl = boostRef.current?.type === "double" && now <= boostRef.current.until ? 2 : 1;
-        nachoRef.current = { until: 0, chips: 0 }; setNacho(null);
-        if (n > 0) { scoreRef.current += n * NACHO_PTS * dbl; setScore(scoreRef.current); showFlash(`🧀 Nacho tower: ${n} chip${n === 1 ? "" : "s"} cashed in! +${n * NACHO_PTS * dbl}`); SFX.complete(); }
-        else showFlash("🧀 No chips stacked… nacho day");
-      }
+      if (nachoRef.current.until && now >= nachoRef.current.until) cashNachos(now);
       const inFrenzy = now < frenzyUntilRef.current;
       const slow = boostRef.current?.type === "slow" && now <= boostRef.current.until;
       const moveDt = slow ? dt * 0.5 : dt;
@@ -5553,6 +5547,7 @@ function ArcadeScreen({onBack, reducedMotion=false, embedded=false}) {
       const half = ARCADE_ITEM / 2;
       const freezing = now < freezeUntilRef.current;
       for (const it of itemsRef.current) {
+        if (it.roped) continue; // already pulled in by the licorice lasso during this frame
         const prevY = it.y;
         // A jawbreaker bounce: the piece flies back up and away under gravity, harmless.
         if (it.bounced) {
@@ -5596,8 +5591,8 @@ function ArcadeScreen({onBack, reducedMotion=false, embedded=false}) {
         if (it.y - ARCADE_ITEM / 2 > H) continue; // dropped: no points, no penalty
         keep.push(it);
       }
-      itemsRef.current = keep;
-      setItems(keep.map((it) => ({ ...it })));
+      itemsRef.current = keep.filter((it) => !it.roped);
+      setItems(itemsRef.current.map((it) => ({ ...it })));
       setLevel(lv);
       if (boostRef.current && now > boostRef.current.until) { boostRef.current = null; setBoost(null); }
       setFrozen(now < freezeUntilRef.current);
@@ -5725,6 +5720,14 @@ function ArcadeScreen({onBack, reducedMotion=false, embedded=false}) {
     setTimeout(() => setCallout((c) => (c && c.key === key ? null : c)), CALLOUT_MS);
   };
 
+  // The nacho tower pays out when its 8 seconds are up, or when the play's time runs out first.
+  const cashNachos = (now) => {
+    const n = nachoRef.current.chips;
+    const dbl = boostRef.current?.type === "double" && now <= boostRef.current.until ? 2 : 1;
+    nachoRef.current = { until: 0, chips: 0 }; setNacho(null);
+    if (n > 0) { scoreRef.current += n * NACHO_PTS * dbl; setScore(scoreRef.current); showFlash(`🧀 Nacho tower: ${n} chip${n === 1 ? "" : "s"} cashed in! +${n * NACHO_PTS * dbl}`); SFX.complete(); }
+    else showFlash("🧀 No chips stacked… nacho day");
+  };
   // A bad catch knocks the nacho tower over: the chips fly off and are lost.
   const toppleNachos = () => {
     const n = nachoRef.current.chips;
@@ -5938,9 +5941,10 @@ function ArcadeScreen({onBack, reducedMotion=false, embedded=false}) {
       // Lasso the nearest good pieces (up to 3) straight into the bucket.
       const H = arenaRef.current?.clientHeight || 500;
       const bx = bucketXRef.current ?? 0, by = H - BUCKET_H + 18;
-      const goods = itemsRef.current.filter((p) => ARCADE_KIND[p.kind]?.good && !p.bounced)
+      const goods = itemsRef.current.filter((p) => ARCADE_KIND[p.kind]?.good && !p.bounced && p.y < by)
         .sort((p, q) => Math.hypot(p.x - bx, p.y - by) - Math.hypot(q.x - bx, q.y - by)).slice(0, LICORICE_PULLS);
-      itemsRef.current = itemsRef.current.filter((p) => !goods.includes(p));
+      // Marked rather than removed: the frame loop is still walking the list and rebuilds it afterwards.
+      goods.forEach((p) => { p.roped = true; });
       const lid = ++idRef.current;
       setLassos((ls) => [...ls, { id: lid, from: { x: bx, y: by }, to: goods.map((p) => ({ x: p.x, y: p.y })) }]);
       setTimeout(() => setLassos((ls) => ls.filter((l) => l.id !== lid)), 600);
