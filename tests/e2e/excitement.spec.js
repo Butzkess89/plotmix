@@ -563,6 +563,64 @@ test.describe('Arcade side-quest: Popcorn Panic', () => {
     await expect(page.getByLabel(/^Nacho chips: \d+$/)).toBeVisible()
   })
 
+  // Found in review 2026-12-29: the charged laser kept pulsing with reduced motion on.
+  test('nothing on the bucket pulses when the phone asks for less motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await fixRandomOnLoad(page, 0.1)
+    await startGame(page)
+    await expect(page.getByLabel('Laser charges: 3')).toBeVisible()
+    await expect(page.getByRole('img', { name: 'Popcorn box' })).toBeVisible()
+    expect(await page.evaluate(() => document.getAnimations().map((a) => a.animationName).filter(Boolean))).toEqual([])
+  })
+
+  // Found in review 2026-12-29: chips still on the tower when the 45 seconds ran out were lost.
+  test('chips still on the nacho tower when time runs out are cashed in', async ({ page }) => {
+    test.setTimeout(90_000)
+    await skewClock(page)
+    await fixRandomOnLoad(page, 0.02) // only nacho cheese falls
+    await page.addInitScript(() => {
+      window.__last = null
+      new MutationObserver(() => {
+        const n = (sel, re) => { const m = document.querySelector(sel)?.getAttribute('aria-label')?.match(re); return m ? Number(m[1]) : null }
+        if (!document.querySelector('[aria-label="Popcorn arena"]')) return
+        window.__last = { score: n('[aria-label^="Score: "]', /(\d+)/), chips: n('[aria-label^="Nacho chips: "]', /(\d+)/) || 0 }
+      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
+    })
+    await startGame(page)
+    await expect(page.getByLabel('Popcorn arena')).toBeVisible()
+    await page.evaluate(() => { window.__skew = 38_500 }) // the tower stands for 8 s, past the end of the play
+    const tower = page.getByLabel(/^Nacho chips: \d+$/)
+    await expect(async () => { await moveBoxUnder(page, ['Nacho cheese']); await expect(tower).toBeVisible({ timeout: 40 }) }).toPass({ timeout: 6_000, intervals: [20] })
+    await fixRandom(page, 0.1) // now popcorn, to stack chips
+    while (!(await page.getByLabel('Arcade result').count())) { await moveBoxUnder(page, ['Popcorn']); await page.waitForTimeout(30) }
+    const last = await page.evaluate(() => window.__last)
+    expect(last.chips).toBeGreaterThan(0)
+    expect(await score(page)).toBe(last.score + last.chips * 3)
+  })
+
+  // Found in review 2026-12-29: lassoed pieces scored but stayed on screen, to be caught again.
+  test('the licorice lasso takes the pieces it catches off the screen', async ({ page }) => {
+    await fixRandomOnLoad(page, 0.978) // only licorice falls
+    await page.addInitScript(() => {
+      // How many popcorn pieces were on screen just before the lasso, and just after.
+      window.__lasso = null
+      let before = 0
+      new MutationObserver(() => {
+        const n = document.querySelectorAll('[role="img"][aria-label="Popcorn"]').length
+        const roped = document.querySelector('[aria-label="Arcade event"]')?.textContent.includes('Yee-haw')
+        if (roped && !window.__lasso) window.__lasso = { before, after: n }
+        before = n
+      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
+    })
+    await startGame(page)
+    await holdBoxUnderFirst(page, 'Licorice whip')
+    await fixRandom(page, 0.1) // popcorn falls on the other side, away from the bucket
+    await expect.poll(() => page.evaluate(() => window.__lasso), { timeout: 10_000 }).not.toBeNull()
+    const { before, after } = await page.evaluate(() => window.__lasso)
+    expect(before).toBeGreaterThanOrEqual(3)
+    expect(after).toBeLessThanOrEqual(before - 2) // three roped, and at most one new piece
+  })
+
   test('the golden film canister spins the jackpot reels', async ({ page }) => {
     await fixRandomOnLoad(page, 0.03) // only canisters fall, and every reel stops on the same symbol
     await startGame(page)
