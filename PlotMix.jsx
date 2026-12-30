@@ -6020,6 +6020,9 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
   // (it looked like the game skipped it, owner report 2026-11-02), so it is blocked.
   const unaffordable = (cost) => pointsLeft <= cost;
   const [recentlyUnlocked, setRecentlyUnlocked] = useState(null);
+  // Taps only count once the strip has stopped moving, or they can land on the wrong key.
+  const [ready, setReady] = useState(!!reducedMotion);
+  useEffect(() => { if (ready) return; const id = setTimeout(() => setReady(true), 740); return () => clearTimeout(id); }, []);
   const hd = card.hintData;
   const yearGenreRevealed = hintsRevealed.includes(HINT_TIERS[0].id);
   const actorsRevealed = hintsRevealed.includes(HINT_TIERS[1].id);
@@ -6096,7 +6099,7 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
       onClick={e=>e.target===e.currentTarget&&onClose()}>
       <div style={{position:"relative",width:"100%",maxWidth:400,overflow:"visible"}}>
         {(() => { const holes = "repeating-linear-gradient(180deg, transparent 0 8px, #DDE6E4 8px 20px, transparent 20px 28px)"; return (
-        <div style={{width:"100%",maxHeight:"92vh",overflowY:"auto",overflowX:"hidden",boxSizing:"border-box",background:`${holes} 8px 0/11px 100% no-repeat, ${holes} calc(100% - 8px) 0/11px 100% no-repeat, linear-gradient(90deg,#1B0F08,#2B180C 50%,#1B0F08)`,boxShadow:"0 18px 40px rgba(0,0,0,0.8)",padding:"16px 28px 20px",animation:reducedMotion?"none":"comboPull 0.7s steps(8) both",position:"relative"}}>
+        <div style={{width:"100%",maxHeight:"92vh",overflowY:"auto",overflowX:"hidden",boxSizing:"border-box",background:`${holes} 8px 0/11px 100% no-repeat, ${holes} calc(100% - 8px) 0/11px 100% no-repeat, linear-gradient(90deg,#1B0F08,#2B180C 50%,#1B0F08)`,boxShadow:"0 18px 40px rgba(0,0,0,0.8)",padding:"16px 28px 20px",animation:reducedMotion?"none":"comboPull 0.7s steps(8) both",pointerEvents:ready?"auto":"none",position:"relative"}}>
         <button onClick={onClose} aria-label="Close hints" style={{...key("cream"),position:"absolute",top:12,right:28,width:40,height:36,display:"flex",alignItems:"center",justifyContent:"center",zIndex:2}}>
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2 2 14" stroke="currentColor" strokeWidth="3.600"/></svg>
         </button>

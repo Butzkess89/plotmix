@@ -122,4 +122,33 @@ test.describe('The Combo', () => {
     await page.mouse.click(200, 280)
     await expect.poll(() => page.locator('body').innerText()).toMatch(new RegExp(POKED_LINES.map((l) => l.replace(/[.']/g, '\\$&')).join('|')))
   })
+
+  test('the hint strip and the receipt ignore taps until they stop moving, then work', async ({ page }) => {
+    // Samples, frame by frame, whether a key can be pressed while its panel is still sliding.
+    await page.addInitScript(() => {
+      window.__live = []
+      const look = () => {
+        for (const b of document.querySelectorAll('button')) {
+          if (!/Lead Actors|^Next$/.test(b.textContent.replace(/[-$\d].*/, '').trim())) continue
+          const panel = b.closest('div[style*="comboPull"], div[style*="comboPrint"]')
+          if (!panel?.getAnimations().some((a) => a.playState === 'running')) continue
+          const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+          window.__live.push(!!hit && b.contains(hit))
+        }
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    await resumeStandardWithCards(page, [77, 1])
+    await page.getByRole('button', { name: 'Open hints' }).click()
+    await page.getByRole('button', { name: /Lead Actors/ }).click()
+    await expect(page.getByText('$70M')).toBeVisible()
+    await page.getByRole('button', { name: 'Close hints' }).click()
+    await submitGuess(page, card(77).mashedTitle)
+    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+    await page.waitForTimeout(1_000)
+    const live = await page.evaluate(() => window.__live)
+    expect(live.length).toBeGreaterThan(3)
+    expect(live.filter(Boolean)).toEqual([])
+  })
 })
