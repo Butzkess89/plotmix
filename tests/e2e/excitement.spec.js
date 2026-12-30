@@ -36,7 +36,7 @@ test.describe('A. Spoiler-free share journey', () => {
     await page.getByRole('button', { name: 'Close hints' }).click()
     await submitGuess(page, card.movies[0])
     await submitGuess(page, card.movies[1])
-    await page.getByRole('button', { name: 'Finish' }).click()
+    await page.getByRole('button', { name: 'Clock out' }).click()
     await page.getByRole('button', { name: 'Copy' }).click()
     const text = await page.evaluate(() => navigator.clipboard.readText())
     expect(text.split('\n')[2]).toBe('🟥🟩🟩 💡')
@@ -92,8 +92,8 @@ test.describe('D. Daily number and countdown', () => {
     await startMode(page, 'daily')
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Finish' }).click()
-    await expect(page.getByLabel('Next Daily')).toHaveText('Next Daily in 12:00:00') // no Daily number on screen (owner request 2026-10-26)
+    await page.getByRole('button', { name: 'Clock out' }).click()
+    await expect(page.getByLabel('Next Daily')).toHaveText('Next pickup in 12:00:00') // no Daily number on screen (owner request 2026-10-26)
   })
 })
 
@@ -105,7 +105,7 @@ test.describe('E. Points roll and shake', () => {
     await page.evaluate(() => {
       window.__amps = []
       const record = () => {
-        const el = [...document.querySelectorAll('span')].find((s) => /^\$\d+M$/.test(s.textContent))
+        const el = [...document.querySelectorAll('span')].find((s) => /^\$\d+$/.test(s.textContent))
         const v = el?.style.getPropertyValue('--amp')
         if (v && v !== '0px' && window.__amps[window.__amps.length - 1] !== v) window.__amps.push(v)
       }
@@ -114,10 +114,10 @@ test.describe('E. Points roll and shake', () => {
     const amps = () => page.evaluate(() => window.__amps)
     await submitGuess(page, 'zzqxwrong') // -1
     await expect.poll(amps).toEqual(['4px'])
-    await expect(page.getByText('$90M')).toBeVisible()
+    await expect(page.getByText('$90')).toBeVisible()
     await submitGuess(page, 'zzqa zzqb zzqc') // -3
     await expect.poll(amps).toEqual(['4px', '8px'])
-    await expect(page.getByText('$60M')).toBeVisible()
+    await expect(page.getByText('$60')).toBeVisible()
   })
 })
 
@@ -228,7 +228,7 @@ test.describe('I. Add to home screen', () => {
     await startMode(page, 'daily')
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Finish' }).click()
+    await page.getByRole('button', { name: 'Clock out' }).click()
     await page.getByRole('button', { name: /Add PlotMix to your home screen/ }).click()
     expect(await page.evaluate(() => window.__prompted)).toBe(true)
   })
@@ -249,8 +249,8 @@ test.describe('J. Daily streak with a weekly saver', () => {
     await startMode(page, 'daily')
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Finish' }).click()
-    await expect(page.getByLabel('Daily streak')).toHaveText('🔥 Daily streak: 4 days · 🧊 streak saver covered a missed day')
+    await page.getByRole('button', { name: 'Clock out' }).click()
+    await expect(page.getByLabel('Daily streak')).toHaveText('4 days in a row · one sick day used')
   })
   test('two missed days start the streak again', async ({ page }) => {
     await page.addInitScript((last) => {
@@ -261,8 +261,8 @@ test.describe('J. Daily streak with a weekly saver', () => {
     await startMode(page, 'daily')
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Finish' }).click()
-    await expect(page.getByLabel('Daily streak')).toHaveText('🔥 Daily streak: 1 day')
+    await page.getByRole('button', { name: 'Clock out' }).click()
+    await expect(page.getByLabel('Daily streak')).toHaveText('1 day in a row')
   })
 })
 
@@ -278,9 +278,9 @@ test.describe("L. Director's Whisper hint", () => {
   test('costs 2 points and never shows a title word', async ({ page }) => {
     await resumeStandardWithCards(page, [11]) // any card with a written clue
     await page.getByRole('button', { name: 'Open hints' }).click()
-    await page.getByRole('button', { name: /Director's Whisper/ }).click()
+    await page.getByRole('button', { name: /Phone the customer/ }).click()
     await page.getByRole('button', { name: 'Close hints' }).click()
-    await expect(page.getByText('$80M')).toBeVisible()
+    await expect(page.getByText('$80')).toBeVisible()
   })
   // Owner, 2026-12-29: "this should be a hint, not another hangman". Every whisper is a whole
   // sentence that gives away neither title words nor the lead actors (a separate, dearer hint).
@@ -362,7 +362,7 @@ test.describe('Arcade side-quest: Popcorn Panic', () => {
     await resumeStandardWithCards(page, ids)
     for (const [i, id] of ids.entries()) {
       await submitGuess(page, deck.find((c) => c.id === id).mashedTitle)
-      if (i < 4) await page.getByRole('button', { name: 'Next' }).click()
+      if (i < 4) await page.getByRole('button', { name: 'Next tape' }).click()
     }
   }
 
@@ -373,12 +373,12 @@ test.describe('Arcade side-quest: Popcorn Panic', () => {
     await expect(offer).toBeVisible()
     await page.waitForTimeout(4000)
     await expect(offer).toBeVisible()
-    await expect(offer.getByRole('heading', { name: "You've solved 5 PlotMixes in a row!" })).toBeVisible()
-    await expect(offer).toContainText('You\'ve earned a round of Popcorn Panic!')
-    await expect(offer).toContainText('Badge unlocked: Box Office Smash')
-    await expect(page.getByRole('button', { name: /Play Popcorn Panic to win hidden prizes/ })).toBeVisible()
+    await expect(offer.getByRole('heading', { name: "You've saved 5 tapes in a row!" })).toBeVisible()
+    await expect(offer).toContainText('5 tapes in a row. Go get some popcorn.')
+    await expect(offer).toContainText('New pin: Earned a Break')
+    await expect(page.getByRole('button', { name: /Play Popcorn Panic for prizes/ })).toBeVisible()
     // Continuing goes straight on to the next PlotMix.
-    await page.getByRole('button', { name: 'Continue to the next PlotMix' }).click()
+    await page.getByRole('button', { name: 'Keep working' }).click()
     await waitForSave(page, 'standard', (s) => s.cardIdx === 5)
     await expect(offer).toHaveCount(0)
     expect(await page.evaluate(() => localStorage.getItem('plotmix_arcade_passes'))).toBe('1')
@@ -388,7 +388,7 @@ test.describe('Arcade side-quest: Popcorn Panic', () => {
     test.setTimeout(150_000) // five solves plus a round of up to 45 s (slow on the Safari engine in CI)
     await seedRandom(page)
     await solveFiveInARow(page)
-    await page.getByRole('button', { name: /^🍿 Play Popcorn Panic/ }).click()
+    await page.getByRole('button', { name: /Go to the snack counter/ }).click()
     await expect(page.getByLabel('Lives: 3')).toBeVisible()
     await loseAllLives(page)
     await page.getByRole('button', { name: 'Back to the game' }).click()
@@ -772,7 +772,7 @@ test.describe('Arcade side-quest: Popcorn Panic', () => {
     expect(power.hint + power.peek).toBeGreaterThan(0)
     await page.getByRole('button', { name: 'Done' }).click()
     await page.getByRole('button', { name: 'Popcorn Panic', exact: true }).click()
-    await expect(page.getByRole('button', { name: /Curtains: (Midnight Blue|Emerald Green)$/ })).toBeEnabled()
+    await expect(page.getByRole('button', { name: /Neon: (Electric Blue|Emerald)$/ })).toBeEnabled()
   })
 })
 
@@ -788,7 +788,7 @@ test.describe('Arcade power-ups in the main game', () => {
     await page.getByRole('button', { name: 'Use a Free Hint (1 left)' }).click()
     // The hints close so the power-up can be seen working (owner request 2026-10-26).
     await expect(page.getByRole('button', { name: 'Close hints' })).toHaveCount(0)
-    await expect(page.getByText('$100M')).toBeVisible()
+    await expect(page.getByText('$100')).toBeVisible()
     await page.getByRole('button', { name: 'Open hints' }).click()
     await expect(page.getByRole('button', { name: /Year & Genre.*✓/ })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Use a Free Hint (0 left)' })).toBeDisabled()
@@ -805,7 +805,7 @@ test.describe('Arcade power-ups in the main game', () => {
     // the 3rd, 6th, 9th... letter of the title
     const letters = 'TheNightmareBeforeChristmasStory'.split('').filter((_, i) => (i + 1) % 3 === 0).join('')
     await expect.poll(() => shownLetters(page)).toBe(letters)
-    await expect(page.getByText('$100M')).toBeVisible()
+    await expect(page.getByText('$100')).toBeVisible()
   })
 
   test('power-ups are not offered in the Daily', async ({ page }) => {
@@ -851,11 +851,11 @@ test.describe('Owner fixes 2026-10-25', () => {
     await resumeStandardWithCards(page, [77, 1, 2])
     await submitGuess(page, 'The Nightmare Before Christmas Story')
     await expect(page.getByLabel('Streak: 1')).toBeVisible()
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next tape' }).click()
     await page.getByRole('button', { name: 'Skip card' }).click()
     await page.getByRole('button', { name: 'Skip It' }).click()
     await expect(page.getByLabel('Streak: 0')).toBeVisible() // already on the skipped card's result
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next tape' }).click()
     await waitForSave(page, 'standard', (st) => st.cardIdx === 2)
     await submitGuess(page, '13 Going on 30 Days of Night')
     await expect(page.getByLabel('Streak: 1')).toBeVisible()

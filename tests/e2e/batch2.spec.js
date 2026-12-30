@@ -9,7 +9,7 @@ import {
 const PLAY_URL = 'https://plotmix-app.vercel.app'
 // Daily card on 2026-10-14 under the original shuffle (computed with the game's own code).
 const LEGACY_CARD_2026_10_14 = 13
-const nextButton = (page) => page.getByRole('button', { name: 'Next' })
+const nextButton = (page) => page.getByRole('button', { name: 'Next tape' })
 
 test.describe('#1 share text links back to the game', () => {
   test('the copied result ends with a link to the game', async ({ page, context, browserName }) => {
@@ -20,7 +20,7 @@ test.describe('#1 share text links back to the game', () => {
     await startMode(page, 'daily')
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Finish' }).click()
+    await page.getByRole('button', { name: 'Clock out' }).click()
     await page.getByRole('button', { name: 'Copy' }).click()
     const text = await page.evaluate(() => navigator.clipboard.readText())
     expect(text.split('\n').at(-1)).toBe(`Play: ${PLAY_URL}`)
@@ -35,7 +35,7 @@ test.describe('#1 share text links back to the game', () => {
     await startMode(page, 'daily')
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Finish' }).click()
+    await page.getByRole('button', { name: 'Clock out' }).click()
     await page.getByRole('button', { name: 'Share' }).click()
     const shared = await page.evaluate(() => window.__shared)
     expect(shared.text).toContain('PLOTMIX Daily Challenge')
@@ -65,7 +65,7 @@ test.describe('#3 naming one film never counts as the whole card', () => {
     await submitGuess(page, 'The Green Mile')
     await page.waitForTimeout(1_000)
     await expect(nextButton(page)).toHaveCount(0)
-    await expect(pointsCounter(page)).toHaveText('$100M') // a correct film name is free
+    await expect(pointsCounter(page)).toHaveText('$100') // a correct film name is free
     await submitGuess(page, '8 Mile')
     await expect(nextButton(page)).toBeVisible()
   })
@@ -87,19 +87,19 @@ test.describe('#5 each wrong word costs a point; correct guesses are free', () =
     // #77 "The Nightmare Before Christmas Story"
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'Halloween Town') // 2 wrong words
-    await expect(pointsCounter(page)).toHaveText('$80M')
+    await expect(pointsCounter(page)).toHaveText('$80')
     await submitGuess(page, 'Christmas Vacation') // "Christmas" is in the title, "Vacation" is not
-    await expect(pointsCounter(page)).toHaveText('$70M')
+    await expect(pointsCounter(page)).toHaveText('$70')
     await submitGuess(page, 'Nightmare Before') // both title words
-    await expect(pointsCounter(page)).toHaveText('$70M')
+    await expect(pointsCounter(page)).toHaveText('$70')
     await submitGuess(page, 'A Christmas Story') // correct film name
-    await expect(pointsCounter(page)).toHaveText('$70M')
+    await expect(pointsCounter(page)).toHaveText('$70')
   })
 
   test('grammar words are never counted as wrong', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'Halloween of the Town')
-    await expect(pointsCounter(page)).toHaveText('$80M')
+    await expect(pointsCounter(page)).toHaveText('$80')
   })
 })
 
@@ -112,14 +112,14 @@ test.describe('#6 the first Daily result of the day is the one kept', () => {
     await startMode(page, 'daily')
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Finish' }).click()
-    await expect(page.getByText('The End')).toBeVisible()
+    await page.getByRole('button', { name: 'Clock out' }).click()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
 
     // Replay and lose.
-    await page.getByRole('button', { name: 'Play Again' }).click()
+    await page.getByRole('button', { name: 'New shift' }).click()
     for (let i = 0; i < 10; i++) await submitGuess(page, `zzqxwrong${i}`)
-    await page.getByRole('button', { name: 'Finish' }).click()
-    await expect(page.getByText('The End')).toBeVisible()
+    await page.getByRole('button', { name: 'Clock out' }).click()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
     await expect(page.getByText(/first result.*kept/i)).toBeVisible()
 
     const stored = await page.evaluate(() => {
@@ -179,7 +179,7 @@ test.describe('#9 sound on/off', () => {
     await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'false')
     await startMode(page, 'standard')
     await submitGuess(page, 'zzqxwrong')
-    await expect(pointsCounter(page)).toHaveText('$90M')
+    await expect(pointsCounter(page)).toHaveText('$90')
     expect(await page.evaluate(() => window.__tones)).toBe(0)
   })
 
@@ -229,7 +229,7 @@ test.describe('#8 only the real title counts as naming a film', () => {
     // #11 "Brokeback to the Future": "bttf" is not the real title of Back to the Future.
     await resumeStandardWithCards(page, [11])
     await submitGuess(page, 'bttf')
-    await expect(pointsCounter(page)).toHaveText('$90M')
+    await expect(pointsCounter(page)).toHaveText('$90')
     await submitGuess(page, 'Back to the Future')
     await submitGuess(page, 'Brokeback Mountain')
     await expect(nextButton(page)).toBeVisible()

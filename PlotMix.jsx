@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo, useLayoutEffect, useRef, useCallback, forwardRef, useImperativeHandle, useId, Fragment } from "react";
 import lottie from "lottie-web";
+import { ComboStage, ComboPlot, ComboStatus, ComboDeck, ComboAsk, preloadCombo, nextShow, warmShow, pickLine, Clip, DECK_H, SHOP_BG, VT, px, key, NO_LINES, LOST_LINES, FREE_LINES, FLAWLESS_LINES, SLAPPED_LINES, NEXT_LINES } from "./Combo.jsx";
+import { shopClock, winToy, Toys, VcrClock, TimeCard, ResultScreen, ShelveIt, NightDeck, BackOfBox, PaySlip, Shelf, Dash, Line } from "./NightShift.jsx";
+import { RESULT_LINES, shiftReview, MORNING_LINES } from "./nightLines.js";
 
 // 
 // MASTER DECK
@@ -1264,14 +1267,15 @@ function LottieOverlay({src, loop=false, autoplay=true, speed=1, style={}, onCom
 // 
 
 const BASE_REWARD = 10;   // the run's starting budget, in budget units (owner decision 2026-11-04)
-// One studio budget for the whole run: wrong words and hints spend it, and when it hits $0 the
-// studio cancels the picture: GAME OVER. Owner decision 2026-11-05: one unit is shown as $10M,
-// so the budget starts at (and can never rise above) $100M. Only a clean solve (no paid hints,
-// no wrong words) earns BOX_OFFICE back, and never past the $100M cap.
+// One pot of pay for the whole shift: wrong words and hints come out of it, and at $0 you are fired:
+// GAME OVER. It starts at (and can never rise above) $100. Only a clean solve (no paid hints, no
+// wrong words) earns a tip of BOX_OFFICE units back, and never past the $100 cap.
 const STARTING_BUDGET = BASE_REWARD;
 const BOX_OFFICE = 2;
-const BUDGET_UNIT_M = 10;
-const money = (n) => `$${n * BUDGET_UNIT_M}M`;
+// Owner decision 2026-12-30 (The Night Shift): the $100M studio budget is now your $100 pay for the
+// night. Same units, same rules: one unit is $10.
+const PAY_UNIT = 10;
+const money = (n) => `$${n * PAY_UNIT}`;
 
 const HINT_TIERS = [
   {
@@ -2032,6 +2036,31 @@ const SFX = {
     [[523.25,0],[659.25,0.10],[783.99,0.20],[1046.5,0.32]].forEach(([f,d])=>
       playTone(f,"sine",0.35,0.18,d));
   },
+  // The Combo's noises (2026-12-29): plastic, gears and one enormous burp. All generated here.
+  clunk: () => { playTone(110, "sine", 0.12, 0.28); playNoise(0.05, 0.22, 0, { type: "lowpass", from: 2400, to: 500, q: 0.7 }, 0.002); },
+  chomp: () => { playNoise(0.08, 0.3, 0, { type: "bandpass", from: 1500, to: 420, q: 0.8 }, 0.002); playTone(88, "triangle", 0.07, 0.16); },
+  mix: () => { for (let i = 0; i < 7; i++) playNoise(0.05, 0.1 + i * 0.012, i * 0.045, { type: "bandpass", from: 300 + i * 70, to: 260, q: 2 }, 0.005); playTone(58, "sawtooth", 0.34, 0.07); },
+  tapeBurp: () => { [0,0.05,0.1,0.15,0.2,0.26,0.32,0.39].forEach((d, i) => { playTone(112 - i * 6 + (i % 2) * 11, "sawtooth", 0.07, 0.15 - i * 0.011, d); }); playNoise(0.45, 0.12, 0, { type: "lowpass", from: 700, to: 180, q: 1.4 }, 0.01); },
+  slap: () => { playNoise(0.07, 0.6, 0, { type: "bandpass", from: 1900, to: 700, q: 0.6 }, 0.001); playTone(74, "sine", 0.22, 0.4); playTone(149, "triangle", 0.1, 0.16, 0.01); },
+  boing: () => { [180,310,240,360,290].forEach((f, i) => playTone(f, "triangle", 0.09, 0.14 - i * 0.02, i * 0.08)); },
+  tone: (low=false) => { playTone(low ? 440 : 1000, "sine", 0.95, 0.045); },
+  whirr: () => { for (let i = 0; i < 12; i++) playTone(420 + i * 55, "sawtooth", 0.08, 0.022, i * 0.075); playNoise(0.95, 0.08, 0, { type: "highpass", from: 1600, to: 3800, q: 0.6 }, 0.03); },
+  tvOff: () => { playTone(1400, "sine", 0.3, 0.06); playNoise(0.05, 0.25, 0, { type: "lowpass", from: 1800, to: 300, q: 0.7 }, 0.001); },
+  channel: () => { playNoise(0.04, 0.3, 0, { type: "bandpass", from: 1400, to: 900, q: 1.2 }, 0.001); playNoise(0.09, 0.1, 0.02, { type: "highpass", from: 1200, to: 3000, q: 0.5 }, 0.002); },
+  tvOn: () => { playTone(74, "sine", 0.16, 0.3); playNoise(0.04, 0.35, 0, { type: "lowpass", from: 2600, to: 400, q: 0.7 }, 0.001); playNoise(0.5, 0.05, 0.05, { type: "highpass", from: 5200, to: 7600, q: 0.6 }, 0.03); },
+  // A clip's soundtrack. Returns a way to stop it, for when the player skips.
+  clip: (name) => {
+    if (!isSoundOn()) return undefined;
+    const ctx = getACtx(); if (!ctx) return undefined;
+    let node = null, stopped = false;
+    fetch(`/tv/${name}.m4a`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((buf) => {
+      if (stopped) return;
+      node = ctx.createBufferSource(); node.buffer = buf; const g = ctx.createGain(); g.gain.value = 0.8; node.connect(g); g.connect(ctx.destination); node.start();
+    }).catch(() => {});
+    return () => { stopped = true; try { node?.stop(); } catch { /* already over */ } };
+  },
+  snow: () => { playNoise(2.3, 0.09, 0, { type: "highpass", from: 900, to: 1500, q: 0.4 }, 0.05); },
+  print: () => { for (let i = 0; i < 9; i++) playNoise(0.045, 0.09, i * 0.088, { type: "highpass", from: 1900, to: 2600, q: 0.7 }, 0.002); },
   hint: () => {
     // Soft click
     playTone(880,"sine",0.08,0.06);
@@ -2414,6 +2443,7 @@ const RESULT_FOOTER_BG = {
   backgroundImage: "none",
 };
 
+const COMBO_SFX = { clunk: () => SFX.clunk(), chomp: () => SFX.chomp(), mix: () => SFX.mix(), burp: () => SFX.tapeBurp(), print: () => SFX.print(), slap: () => SFX.slap(), boing: () => SFX.boing(), tone: (l) => SFX.tone(l), beep: (g) => SFX.leaderBeep(g), whirr: () => SFX.whirr(), off: () => SFX.tvOff(), on: () => SFX.tvOn(), clip: (n) => SFX.clip(n), click: () => SFX.channel() };
 const BTN = {
   // Hot-pink "Guess" style — the primary call to action
   primary:   {background:T.pink, color:"#fff", border:`2px solid ${T.border}`, borderRadius:T.r, padding:"13px 28px", fontFamily:FONT_BUTTON, fontSize:T.sm, fontWeight:400, letterSpacing:"0.03em", textTransform:"uppercase", cursor:"pointer", transition:"transform 0.1s, box-shadow 0.1s", boxShadow:T.shadow, textShadow:T.textShadowSticker},
@@ -2677,9 +2707,7 @@ const GuessInput = forwardRef(function GuessInput({onSubmit,disabled,allowSingle
     hasValue: val.trim().length>=2 || (allowSingleLetterY && norm(val.trim()) === "y")
   }));
   return (
-    <div style={{position:"relative",width:"100%",height:41,opacity:disabled?0.5:1}}>
-      <img src="/design-reference/Frame%2019.svg" alt="" aria-hidden="true" draggable="false"
-        style={{position:"absolute",inset:0,width:"100%",height:"100%",display:"block",pointerEvents:"none",userSelect:"none"}}/>
+    <div style={{position:"relative",width:"100%",height:"100%",color:"#7FF5E4",textShadow:"0 0 7px rgba(60,255,225,0.75)",opacity:disabled?0.5:1}}>
       <input ref={ref} value={val} onChange={e=>setVal(e.target.value)}
         onKeyDown={e=>e.key==="Enter"&&go()} disabled={disabled}
         placeholder="Type your guess..." aria-label="Movie title guess" className="guess-input"
@@ -2689,7 +2717,7 @@ const GuessInput = forwardRef(function GuessInput({onSubmit,disabled,allowSingle
         data-1p-ignore="true"
         data-form-type="other"
         inputMode="text" enterKeyHint="go"
-        style={{position:"absolute",left:0,top:0,width:"100%",height:"100%",boxSizing:"border-box",background:"transparent",border:"none",padding:"10px 16px 8px",color:T.textPrimary,fontSize:14,fontFamily:FONT_DISPLAY,letterSpacing:"0.02em",textTransform:"uppercase",fontWeight:400,lineHeight:"17px",outline:"none"}}/>
+        style={{position:"absolute",left:0,top:0,width:"100%",height:"100%",boxSizing:"border-box",background:"transparent",border:"none",padding:"2px 14px 0",color:"#7FF5E4",caretColor:"#7FF5E4",textShadow:"inherit",fontSize:26,fontFamily:VT,letterSpacing:"0.03em",textTransform:"uppercase",fontWeight:400,lineHeight:"30px",outline:"none"}}/>
     </div>
   );
 });
@@ -3197,123 +3225,25 @@ const MSG_BANKS = {
     { headline:"That Reel Is Spent." },
     { headline:"Screened. Filed. Done." },
   ],
-  timesUp: [
-    { headline:"Time's Up!", sub:"The clock ran out. No release for this one.", emoji:"⏱️" },
-    { headline:"Missed The Screening.", sub:"Doors closed, lights down, and you were still in the lobby.", emoji:"🚪" },
-    { headline:"Overran The Slot.", sub:"The projectionist waited as long as he could. Show's over.", emoji:"📽️" },
-    { headline:"Out Of Time, Out Of Luck.", sub:"That round expired before you cracked it.", emoji:"⌛" },
-  ],
-  // The card's points hit 0 before it was solved: the studio cancels it.
-  // The run's budget hit $0: the studio cancels the whole picture. GAME OVER.
-  outOfPoints: [
-    { headline:"The Studio Has Pulled The Plug.", sub:"Love the energy. Hate the spending. The budget is gone and so is your picture.", emoji:"📋" },
-    { headline:"Cancelled. Effective Immediately.", sub:"The execs saw the burn rate, choked on their oat lattes and shut the whole thing down.", emoji:"☕" },
-    { headline:"Greenlight Revoked.", sub:"Budget: $0. The studio is \"going in a different direction\". The direction is away from you.", emoji:"🚦" },
-    { headline:"Shelved Indefinitely.", sub:"Every last dollar spent. The film is now a tax write-off and a cautionary tale for interns.", emoji:"🗃️" },
-    { headline:"Notes From The Top: No.", sub:"You ran out of money before you ran out of guesses. Please return your lanyard at the gate.", emoji:"🪪" },
-  ],
-  burnedOut: [
-    { headline:"Over Budget, Over Schedule.", sub:"You found it, but the money ran out somewhere in act two. Nothing left to pay you with.", emoji:"💸" },
-    { headline:"Released Straight to Bargain Bin.", sub:"Technically completed. Commercially, a catastrophe. Zero points.", emoji:"📉" },
-    { headline:"The Credits Rolled Without You.", sub:"You cracked it on fumes. The reward had already left the building.", emoji:"🚪" },
-    { headline:"Pyrrhic Screening.", sub:"A win on paper. The accountant is laughing. You scored nothing.", emoji:"🧾" },
-    { headline:"Cut For Time.", sub:"You got the answer and lost the whole purse doing it. Brutal maths.", emoji:"✂️" },
-    { headline:"Financed Entirely In Debt.", sub:"Every hint and every wrong turn ate the payout. You end with zero.", emoji:"🏦" },
-  ],
-  perfect1: [
-    { headline:"Absolute Cinema.", sub:"First guess, no hints. You didn't even need to rewind.", emoji:"🏆" },
-    { headline:"One Take Wonder.", sub:"First guess. No hints. The director is weeping with joy.", emoji:"🎬" },
-    { headline:"The Academy Will Hear About This.", sub:"First guess, zero hints. Your Oscars speech is already written.", emoji:"🏆" },
-    { headline:"Auteur.", sub:"You didn't guess — you knew. There is a difference.", emoji:"🎭" },
-    { headline:"Print It.", sub:"First take. No hints. Crew is going home early.", emoji:"🎥" },
-    { headline:"Restored In 4K.", sub:"First guess, no lifelines. This one goes in the deluxe box set.", emoji:"🏆" },
-  ],
-  perfect2: [
-    { headline:"That's a Wrap.", sub:"Two guesses, no hints. The craft services table is applauding.", emoji:"🎬" },
-    { headline:"Sharp Eye.", sub:"Two guesses, nothing revealed. That is not luck. That is knowledge.", emoji:"👁️" },
-    { headline:"Solid Lead.", sub:"Two guesses clean. The director would cast you in anything.", emoji:"🎥" },
-    { headline:"Second Guess, First Class.", sub:"Took one warm-up shot and nailed it. Zero hints. Respect.", emoji:"🎞️" },
-  ],
-  perfectFew: [
-    { headline:"The Critics Are Raving.", sub:"Got there without a single hint. Five stars, and they are out of stars.", emoji:"👍" },
-    { headline:"No Training Wheels.", sub:"A few guesses but zero hints. You did this entirely on film knowledge.", emoji:"🎓" },
-    { headline:"Methodical.", sub:"Took your time, used no lifelines, got both. The slow burn wins.", emoji:"🎬" },
-    { headline:"Director's Cut. No Notes.", sub:"Studio greenlit the sequel. No changes requested.", emoji:"🎥" },
-    { headline:"Film Buff Mode.", sub:"No hints. Just you and your brain and two movies you apparently know extremely well.", emoji:"🧠" },
-  ],
-  perfectSlow: [
-    { headline:"Eventually Genius.", sub:"Many guesses, zero hints. Stubborn and successful. Respect.", emoji:"💪" },
-    { headline:"No Lifelines. No Problem.", sub:"Took the long route but kept the reward intact. Smart.", emoji:"🗺️" },
-    { headline:"Pure Graft.", sub:"You refused every hint and ground it out. The reward is yours clean.", emoji:"🔨" },
-  ],
-  hint1: [
-    { headline:"Still a Blockbuster.", sub:"One hint — like checking your phone during the trailers. Forgivable. You got it.", emoji:"🍿" },
-    { headline:"One Nudge.", sub:"Just the one hint. You took it and ran. Efficient.", emoji:"👟" },
-    { headline:"Minor Assist.", sub:"One lifeline used. The rest was all you.", emoji:"🎟️" },
-    { headline:"Barely Needed It.", sub:"One hint peeked at. Honestly you probably could have got it anyway.", emoji:"🤏" },
-    { headline:"One Clue Club.", sub:"Single hint, both films found. You are not a cheat — you are strategic.", emoji:"🕵️" },
-  ],
-  hint2: [
-    { headline:"Got There. Eventually.", sub:"Two hints. You are the person who asks who that guy is twice during the film. Still counts.", emoji:"😅" },
-    { headline:"The Hints Helped.", sub:"Two lifelines opened. Not a crime. The budget took a hit but the film is in the can.", emoji:"🤝" },
-    { headline:"Assisted Solve.", sub:"Two hints in. You needed a nudge and a shove. But you stuck with it.", emoji:"📌" },
-    { headline:"Collaborative Effort.", sub:"You and the hint system figured it out together. Teamwork.", emoji:"🤝" },
-  ],
-  hint3: [
-    { headline:"You Made It Out.", sub:"Three hints, multiple re-reads, probably whispered both titles to yourself. But roll credits.", emoji:"✂️" },
-    { headline:"Maximum Assistance.", sub:"All the lifelines, all the clues. The reward is basically a participation trophy at this point. But a trophy.", emoji:"🏅" },
-    { headline:"The Long Way Round.", sub:"Every hint revealed, got there in the end. The destination still counts.", emoji:"🗺️" },
-    { headline:"Fully Scaffolded.", sub:"Three hints deep and you still needed a moment. Respect for not giving up.", emoji:"🏗️" },
-  ],
-  failClean: [
-    { headline:"Development Hell.", sub:"This script has been in turnaround since 2003. The studio passed. The streamers passed. Your dog passed.", emoji:"💀" },
-    { headline:"Shelved.", sub:"Every major streaming platform declined. This one goes in a box marked DO NOT OPEN.", emoji:"📦" },
-    { headline:"Direct to Oblivion.", sub:"No theatrical run. No streaming. No DVD. No one will speak of this.", emoji:"🚫" },
-    { headline:"The Test Screening Was Rough.", sub:"Audiences walked out. The director disowned it. The lead is doing podcasts now.", emoji:"😬" },
-    { headline:"Cut From the Final Edit.", sub:"Your guesses hit the cutting room floor. Every single one.", emoji:"✂️" },
-  ],
-  failHint1: [
-    { headline:"Limited Release. Very Limited.", sub:"One cinema, Tuesday afternoon, audience of four. One of them left to use the bathroom and never came back.", emoji:"🎞️" },
-    { headline:"Niche Market.", sub:"A hint and multiple guesses later and still nothing. You are the film this was not made for.", emoji:"🎭" },
-    { headline:"The Hint Did Not Help.", sub:"You peeked and still could not place it. These two films are apparently strangers to you.", emoji:"🤷" },
-  ],
-  failHints: [
-    { headline:"Straight to VHS.", sub:"Be kind, rewind, and pay your late fees. This is going in the bargain bin with the cautionary tales.", emoji:"📼" },
-    { headline:"The Studio Recut.", sub:"Too long, too confusing, nobody wanted it. Three hints and still no answer.", emoji:"📼" },
-    { headline:"Deleted Scene.", sub:"Not even the director wants to talk about this one. All three hints used. No result.", emoji:"🗑️" },
-    { headline:"The Extended Cut Nobody Asked For.", sub:"Three hints revealed, still could not place it. This one goes straight to the vault.", emoji:"💿" },
-  ],
-  partial: [
-    { headline:"Half a Ticket Stub.", sub:"One film found, one ghost. The other half of this mash is still out there.", emoji:"🎟️" },
-    { headline:"One Film. One Ghost.", sub:"Half the cast showed up. The other half is still in their trailer negotiating a parking space.", emoji:"👻" },
-    { headline:"Split Billing.", sub:"You got one name on the poster. The other one is just a question mark.", emoji:"❓" },
-    { headline:"Partial Credit.", sub:"Film school would give you a C. We give you a C. But also points for the one you got.", emoji:"📝" },
-    { headline:"One Down, One Mystery.", sub:"Found one, lost the other entirely. The sequel might explain it.", emoji:"🎬" },
-  ],
-  skipped: [
-    { headline:"Opted Out.", sub:"Skipped. Free of charge, no spoilers, no judgment. Well — minimal judgment.", emoji:"🚶" },
-    { headline:"Pass.", sub:"Sometimes you just do not know. Moving on.", emoji:"⏭️" },
-    { headline:"Strategic Skip.", sub:"You chose not to guess. This is either wisdom or cowardice and only you know which.", emoji:"🤔" },
-    { headline:"Next Card.", sub:"This one was not for you. The next one might be.", emoji:"➡️" },
-  ],
 };
 
+const nightLine = (k) => { const [headline, sub] = pickRandom(k, RESULT_LINES[k]); return { headline, sub }; };
 function getResultMessage(both, hintsUsed, guessCount, maxGuesses, skipped=false, reward=null, timedOut=false, outOfPoints=false) {
-  if (skipped) return pickRandom("skipped", MSG_BANKS.skipped);
-  if (timedOut) return pickRandom("timesUp", MSG_BANKS.timesUp);
-  if (outOfPoints) return pickRandom("outOfPoints", MSG_BANKS.outOfPoints);
-  if (both && reward === 0) return pickRandom("burnedOut", MSG_BANKS.burnedOut);
-  if (both && hintsUsed === 0 && guessCount === 1) return pickRandom("perfect1", MSG_BANKS.perfect1);
-  if (both && hintsUsed === 0 && guessCount === 2) return pickRandom("perfect2", MSG_BANKS.perfect2);
-  if (both && hintsUsed === 0 && guessCount <= 4)  return pickRandom("perfectFew", MSG_BANKS.perfectFew);
-  if (both && hintsUsed === 0)                      return pickRandom("perfectSlow", MSG_BANKS.perfectSlow);
-  if (both && hintsUsed === 1)                      return pickRandom("hint1", MSG_BANKS.hint1);
-  if (both && hintsUsed === 2)                      return pickRandom("hint2", MSG_BANKS.hint2);
-  if (both && hintsUsed >= 3)                       return pickRandom("hint3", MSG_BANKS.hint3);
-  if (!both && guessCount >= maxGuesses && hintsUsed === 0) return pickRandom("failClean", MSG_BANKS.failClean);
-  if (!both && guessCount >= maxGuesses && hintsUsed === 1) return pickRandom("failHint1", MSG_BANKS.failHint1);
-  if (!both && guessCount >= maxGuesses && hintsUsed >= 2)  return pickRandom("failHints", MSG_BANKS.failHints);
-  return pickRandom("partial", MSG_BANKS.partial);
+  if (skipped) return nightLine("skipped");
+  if (timedOut) return nightLine("timesUp");
+  if (outOfPoints) return nightLine("outOfPoints");
+  if (both && reward === 0) return nightLine("burnedOut");
+  if (both && hintsUsed === 0 && guessCount === 1) return nightLine("perfect1");
+  if (both && hintsUsed === 0 && guessCount === 2) return nightLine("perfect2");
+  if (both && hintsUsed === 0 && guessCount <= 4)  return nightLine("perfectFew");
+  if (both && hintsUsed === 0)                      return nightLine("perfectSlow");
+  if (both && hintsUsed === 1)                      return nightLine("hint1");
+  if (both && hintsUsed === 2)                      return nightLine("hint2");
+  if (both && hintsUsed >= 3)                       return nightLine("hint3");
+  if (!both && guessCount >= maxGuesses && hintsUsed === 0) return nightLine("failClean");
+  if (!both && guessCount >= maxGuesses && hintsUsed === 1) return nightLine("failHint1");
+  if (!both && guessCount >= maxGuesses && hintsUsed >= 2)  return nightLine("failHints");
+  return nightLine("partial");
 }
 
 // 
@@ -3402,522 +3332,6 @@ function marqueeBulbs(w, h, gap = 22) {
 }
 const MARQUEE_BULBS = marqueeBulbs(352, 78, 24);
 
-function RoundResultPopup({card, found, guessCount, hintCount, maxGuesses, roundScore, bonus=null, onBonus, cardIdx, totalCards, results=[], isLast, onNext, onMenu, skipped=false, timedOut=false, outOfPoints=false, budgetLeft=0, isDaily=false, showSticker=false, stickerSrc=null, stickerDurationMs=2200, onStickerEnded, reducedMotion=false, transitionFamily=TRANSITION_FAMILIES.punchy}) {
-  const both = found[0] && found[1];
-  const won = both;
-  const msgRef = useRef(null);
-  if (!msgRef.current) {
-    msgRef.current = getResultMessage(both, hintCount, guessCount, maxGuesses, skipped, budgetLeft, timedOut, outOfPoints && !both && !skipped && !timedOut);
-  }
-  const cancelled = outOfPoints && !both && !skipped && !timedOut;
-  // The CANCELLED stamp thwacks down just after the title lands.
-  useEffect(() => {
-    if (!cancelled) return;
-    const id = setTimeout(() => SFX.stamp(), reducedMotion ? 0 : 900);
-    return () => clearTimeout(id);
-  }, [cancelled, reducedMotion]);
-  // A Walk of Fame star is only for a flawless solve: first guess, no hints.
-  const flawless = won && hintCount === 0 && guessCount === 1;
-  // Paparazzi shutters as the title lands, then the Walk of Fame star thwacks down.
-  const [mono,setMono]=useState(false);
-  useEffect(() => {
-    if (!won || reducedMotion) return;
-    const ids = [];
-    WIN_FLASH_TIMES.forEach(t => {
-      ids.push(setTimeout(() => { SFX.snap(t === WIN_FLASH_TIMES[WIN_FLASH_TIMES.length-1]); setMono(true); }, t));
-      ids.push(setTimeout(() => setMono(false), t + WIN_FLASH_MONO_MS));
-    });
-    if (flawless) ids.push(setTimeout(() => SFX.stamp(), 1900));
-    return () => ids.forEach(clearTimeout);
-  }, [won, reducedMotion, flawless]);
-  const msg = msgRef.current;
-  const title = card.mashedTitle || card.movies.join(" + ");
-  const [showConnection,setShowConnection]=useState(false);
-  const [scoreDisplay, setScoreDisplay] = useState(reducedMotion ? roundScore : 0);
-  const [entered, setEntered] = useState(reducedMotion);
-
-  useEffect(() => {
-    const h = e => { if (e.key === "Escape") { if(showConnection) setShowConnection(false); else onNext(); } };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [showConnection]);
-
-  // Geometry below is measured directly from the round-end SVGs (402px frame):
-  //   film chips  332x24 and 278x24, white, 1px black, square corners
-  //   title box   352x108 r11  fill #342698  border #F6A507
-  //   pts chip    131x40  r9   fill #D3CAFE
-  //   dots        26px r13, 5 per row, 35px pitch, rows 40px apart
-  //   footer      #9381FE, cyan 206x60 + pink 104x60
-  const dotFor=(i)=>{
-    const pr=results[i];
-    if(i===cardIdx) return skipped||!won ? T.rose : T.teal;
-    if(!pr) return "#D3CBFE";
-    if(pr.skipped||!isRoundSolved(pr)) return T.rose;
-    if(isRoundSolved(pr)) return T.teal;
-    return "#D3CBFE";
-  };
-  const glyphFor=(i)=>{
-    const pr=results[i];
-    if(i===cardIdx) return skipped||!won ? "x" : "check";
-    if(!pr) return null;
-    if(pr.skipped||!isRoundSolved(pr)) return "x";
-    if(isRoundSolved(pr)) return "check";
-    return null;
-  };
-  const dotCount=Math.max(totalCards,1);
-  // Daily Challenge is one card, so a lone progress dot (green check) says nothing: hide it
-  // and centre the money bag / T-rex instead (owner request 2026-11-08).
-  const showDots=!isDaily && dotCount>1;
-  const bagX=showDots ? 105 : 201;
-  const [dotRevealCount, setDotRevealCount] = useState(reducedMotion ? dotCount : 0);
-  const resultLottieSrc = won
-    ? LOTTIE_ASSETS.roundWin
-    : (skipped || timedOut ? null : LOTTIE_ASSETS.roundMiss);
-  const resultSheetBg = won ? WIN_RESULT_BG : SUNBURST_BG;
-  const rx = (px) => `${(px / 402) * 100}%`;
-  const ry = (px) => `${(px / 484) * 100}%`;
-  const rfy = (px) => `${(px / 94) * 100}%`;
-
-  const popupTitleSize = title.length > 34 ? 17 : (title.length > 26 ? 19 : 24);
-  const popupTitleStyle = {
-    ...POPUP_TITLE_TEXT,
-    fontSize: popupTitleSize,
-    lineHeight: 1.04,
-    maxWidth: "100%",
-    textAlign: "center",
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-  };
-
-  useEffect(() => {
-    if (reducedMotion) {
-      setEntered(true);
-      return;
-    }
-    setEntered(false);
-    const id = setTimeout(() => setEntered(true), 70);
-    return () => clearTimeout(id);
-  }, [reducedMotion, cardIdx, msg.headline, title]);
-
-  const stagedRise = (delayMs = 0, y = 10, baseTransform = "") => (
-    reducedMotion
-      ? undefined
-      : {
-          opacity: entered ? 1 : 0,
-          transform: entered
-            ? (baseTransform || "translateY(0)")
-            : `${baseTransform ? `${baseTransform} ` : ""}translateY(${y}px)`,
-          transition: `opacity 360ms ease ${delayMs}ms, transform 360ms ease ${delayMs}ms`,
-        }
-  );
-
-  // Title smash: the two films slide in from opposite sides and the mashed title slams down.
-  const smashIn = (delayMs, dx, base = "translateX(-50%)") => (
-    reducedMotion
-      ? undefined
-      : {
-          opacity: entered ? 1 : 0,
-          transform: entered ? (base || "none") : `${base} translateX(${dx}px)`,
-          transition: `opacity 240ms ease ${delayMs}ms, transform 460ms cubic-bezier(.2,1.35,.4,1) ${delayMs}ms`,
-        }
-  );
-  const titleSlam = reducedMotion
-    ? undefined
-    : {
-        opacity: entered ? 1 : 0,
-        transform: entered ? "scale(1)" : "scale(1.4)",
-        transition: "opacity 180ms ease 520ms, transform 360ms cubic-bezier(.3,1.7,.5,1) 520ms",
-      };
-
-  // After the first count-up, a later rise (the bonus question) pops the money bag instead.
-  const scoreShownRef = useRef(null);
-  const [bagPop, setBagPop] = useState(0);
-  const [trexLeaving, setTrexLeaving] = useState(false);
-  useEffect(() => {
-    const prev = scoreShownRef.current;
-    scoreShownRef.current = roundScore;
-    if (reducedMotion) {
-      setScoreDisplay(roundScore);
-      return;
-    }
-    if (prev === 0 && roundScore > 0) {
-      setTrexLeaving(true);
-      setScoreDisplay(roundScore);
-      setBagPop(k => k + 1);
-      const id = setTimeout(() => setTrexLeaving(false), 420);
-      return () => clearTimeout(id);
-    }
-    if (prev !== null && roundScore > prev) {
-      setBagPop(k => k + 1);
-      const id = setTimeout(() => setScoreDisplay(roundScore), 200);
-      return () => clearTimeout(id);
-    }
-    const start = performance.now();
-    const duration = 650;
-    let raf = null;
-    const tick = (now) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setScoreDisplay(Math.round(roundScore * eased));
-      if (t < 1) {
-        raf = requestAnimationFrame(tick);
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [roundScore, reducedMotion]);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      setDotRevealCount(dotCount);
-      return;
-    }
-    setDotRevealCount(0);
-    let cursor = 0;
-    const id = setInterval(() => {
-      cursor += 1;
-      setDotRevealCount(cursor);
-      if (cursor >= dotCount) clearInterval(id);
-    }, 64);
-    return () => clearInterval(id);
-  }, [dotCount, reducedMotion]);
-
-  const buildChipLines = (title, maxCharsPerLine, maxLines = 3) => {
-    const words = String(title || "").trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return [""];
-    const lines = [];
-    let line = "";
-    words.forEach((word) => {
-      const candidate = line ? `${line} ${word}` : word;
-      if (candidate.length <= maxCharsPerLine || line.length === 0) {
-        line = candidate;
-      } else {
-        lines.push(line);
-        line = word;
-      }
-    });
-    if (line) lines.push(line);
-    if (lines.length <= maxLines) return lines;
-    const merged = lines.slice(0, maxLines - 1);
-    merged.push(lines.slice(maxLines - 1).join(" "));
-    return merged;
-  };
-
-  const movieChipLayout = (movieTitle) => {
-    const titleLength = String(movieTitle || "").trim().length;
-    const prefersWide = titleLength > 14;
-    const width = prefersWide ? 282 : 232;
-    const lines = buildChipLines(movieTitle, prefersWide ? 18 : 14, 3);
-    const lineCount = lines.length;
-    const fontSize = lineCount >= 3 ? "clamp(12px, 3.6vw, 14px)" : "clamp(13px, 4vw, 15px)";
-    const height = 48 + Math.max(0, (lineCount - 1) * 14);
-    return { width, lines, lineCount, fontSize, height };
-  };
-
-
-  if (won) {
-    // Owner layout 2026-11-05 (402px screen). x,y are piece centres; y is measured from the top of
-    // the popup's main area (0..445), so negative y sits above the sheet. Tickets size to the title.
-    const MAIN_H = 445;
-    const my = (px) => `${(px / MAIN_H) * 100}%`;
-    const ticketFor = (movieTitle) => {
-      const len = String(movieTitle || "").trim().length;
-      const oneLine = Math.round(240 + (len - 13) * 25.3);
-      if (oneLine <= 360) return { w: Math.max(200, oneLine), h: 59, lines: [String(movieTitle)], fontSize: 15 };
-      const lines = buildChipLines(movieTitle, 20, 3);
-      return { w: 350, h: 59 + (lines.length - 1) * 17, lines, fontSize: lines.length >= 3 ? 13 : 14 };
-    };
-    const topTicket = ticketFor(card.movies[0]);
-    const bottomTicket = ticketFor(card.movies[1]);
-    // A tilted ticket reaches higher/lower at its corners; push long ones down so they keep
-    // the same clearance from the title card (and each other) as the owner's layout.
-    const TILT1 = -4, TILT2 = 5;
-    const halfSpan = (t, deg) => { const r = Math.abs(deg) * Math.PI / 180; return t.h / 2 * Math.cos(r) + t.w / 2 * Math.sin(r); };
-    const ticket1Y = Math.max(147.5, 110 + halfSpan(topTicket, TILT1));
-    const ticket2Y = Math.max(242, ticket1Y + halfSpan(topTicket, TILT1) + 13.5 + halfSpan(bottomTicket, TILT2));
-    return (
-      <div style={{position:"fixed",inset:0,zIndex:300,display:"flex",justifyContent:"center",alignItems:"flex-end",overflowY:"auto",overflowX:"hidden",background:"rgba(0,0,0,0.35)",backdropFilter:reducedMotion?"none":"blur(5px)",animation:reducedMotion?"none":transitionFamily.popupBackdropIn}}
-        onClick={e => e.target === e.currentTarget && !showConnection && onNext()}>
-
-        {showConnection&&card.connection&&(
-          <div style={{position:"absolute",inset:0,zIndex:500,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:0,overflowY:"auto",background:"rgba(0,0,0,0.45)"}}
-            onClick={e=>e.target===e.currentTarget&&setShowConnection(false)}>
-            <div style={{position:"relative",width:"min(402px, 100vw)",margin:"0 auto",minHeight:"100dvh",display:"flex",alignItems:"flex-start",justifyContent:"center",paddingTop:18,boxSizing:"border-box"}}>
-              <div style={{width:"100%",border:`2px solid ${T.border}`,borderRadius:20,boxShadow:T.shadowLg,background:"linear-gradient(180deg,#6E58F7 0%,#5C46F0 100%)",padding:"28px 18px 22px",textAlign:"center"}}>
-                <div style={{...WHITE_STICKER_TEXT,fontSize:20,textTransform:"uppercase",marginBottom:10}}>The Connection</div>
-                <p style={{margin:0,fontFamily:"'Outfit',sans-serif",fontSize:15,lineHeight:1.55,color:"#fff"}}>{card.connection}</p>
-                <button onClick={()=>setShowConnection(false)} aria-label="Close" style={{...BTN.primary,marginTop:18,padding:"12px 18px"}}>
-                  <span style={{...WHITE_STICKER_TEXT,fontSize:12,textTransform:"uppercase"}}>Close</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div style={{position:"relative",width:"min(402px, 100vw)",margin:"0 auto",borderRadius:"12px 12px 0 0",overflow:"visible",boxShadow:T.shadowLg,...resultSheetBg,backgroundColor:T.bgDeep,animation:reducedMotion?"none":transitionFamily.popupSheetIn,transformOrigin:"50% 100%",filter:mono?"grayscale(1) brightness(2.4) contrast(0.85)":"none"}}>
-          <div aria-hidden="true" style={{position:"absolute",inset:0,overflow:"hidden",borderRadius:"12px 12px 0 0",pointerEvents:"none"}}>
-            <div style={{position:"absolute",left:"50%",top:"104%",width:1800,height:1800,margin:"-900px 0 0 -900px",background:WIN_RAYS_LAYER,animation:reducedMotion?"none":"raysSpin 40s linear infinite"}}/>
-          </div>
-          {!!resultLottieSrc && !reducedMotion && (
-            <LottieOverlay
-              key={`${resultLottieSrc}-${cardIdx}-win`}
-              src={resultLottieSrc}
-              loop={false}
-              speed={1.02}
-              style={{
-                position:"absolute",
-                left:"50%",
-                top:"6%",
-                width:"min(88vw, 320px)",
-                height:"min(88vw, 320px)",
-                transform:"translateX(-50%)",
-                pointerEvents:"none",
-                opacity:0.75,
-                zIndex:2,
-              }}
-            />
-          )}
-          {showSticker && stickerSrc && (
-            <div style={{position:"absolute",left:"50%",bottom:"calc(100% + 6px)",transform:"translateX(-50%)",zIndex:6,pointerEvents:"none"}}>
-              <ChromaKeyVideo
-                src={stickerSrc}
-                autoPlay={true}
-                loop={false}
-                width={260}
-                height={260}
-                onEnded={onStickerEnded}
-                style={{filter:"drop-shadow(0 14px 24px rgba(0,0,0,0.42))",animation:`winStickerPop ${Math.max(700, Math.round(stickerDurationMs * 0.7))}ms ease-out both`,transform:"translateY(-36px)"}}
-              />
-            </div>
-          )}
-          <div style={{aspectRatio:`402 / ${MAIN_H}`,textAlign:"center",position:"relative"}}>
-            <div style={{...POPUP_YELLOW_TEXT,color:"#F6A507",fontSize:"clamp(13px, 4vw, 16px)",textTransform:"uppercase",lineHeight:1.06,letterSpacing:"0",position:"absolute",left:rx(197.5),top:my(-102.5),width:rx(350),transform:"translate(-50%,-50%)",...stagedRise(20, 8, "translate(-50%,-50%)")}}>{msg.headline}</div>
-            <div style={{...POPUP_PLAIN_WHITE_TEXT,fontSize:"clamp(10.5px, 3.2vw, 12.8px)",lineHeight:1.23,textTransform:"none",letterSpacing:"0.01em",position:"absolute",left:rx(199.5),top:my(-52),width:rx(342),transform:"translate(-50%,-50%)",...stagedRise(70, 8, "translate(-50%,-50%)")}}>{msg.sub}</div>
-
-            <div style={{position:"absolute",left:rx(201.5),top:my(56),width:rx(352),height:78,transform:"translate(-50%,-50%)"}}>
-            <div style={{position:"absolute",inset:0,background:"#342698",border:"2px solid #F6A507",borderRadius:11,boxShadow:"0 4px 0 #1C1D21",padding:"10px 12px",boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",...titleSlam}}>
-              {MARQUEE_BULBS.map((b,i)=>(
-                <span key={i} aria-hidden="true" style={{position:"absolute",left:`${b.x/352*100}%`,top:`${b.y/78*100}%`,width:13,height:13,margin:"-6.5px 0 0 -6.5px",borderRadius:"50%",border:"1px solid #1C1D21",boxSizing:"border-box",
-                  ...(reducedMotion ? {background:"#FFF8D6",boxShadow:"0 0 10px 4px rgba(255,226,110,0.85)"} : {background:"#B88A2A",animation:`bulbChase 2.4s linear ${(i/MARQUEE_BULBS.length-1)*2.4}s infinite`})}}/>
-              ))}
-              <div style={popupTitleStyle}>{title}</div>
-            </div>
-            </div>
-
-            <div style={{position:"absolute",left:rx(201),top:my(ticket1Y),width:`min(${topTicket.w}px, calc(100% - 20px))`,height:topTicket.h,transform:"translate(-50%,-50%)"}}>
-              <FilmTicket chip={topTicket} frame={2} serial={String(312200 + (card.id||0) * 2).slice(-6)} tone={["#D6C29C", "#CDB68D"]} tilt={TILT1} style={{width:"100%",height:"100%",...smashIn(120, -280, "")}}/>
-            </div>
-            <div style={{position:"absolute",left:rx(200),top:my(ticket2Y),width:`min(${bottomTicket.w}px, calc(100% - 20px))`,height:bottomTicket.h,transform:"translate(-50%,-50%)"}}>
-              <FilmTicket chip={bottomTicket} frame={2} serial={String(312201 + (card.id||0) * 2).slice(-6)} tone={["#DAC7A2", "#D2BC94"]} tilt={TILT2} style={{width:"100%",height:"100%",...smashIn(240, 280, "")}}/>
-            </div>
-
-            {roundScore > 0 && !trexLeaving && <div style={{position:"absolute",left:rx(bagX),top:my(356.5),width:76,transform:"translate(-50%,-50%)",...stagedRise(320, 8, "translate(-50%,-50%)")}}>
-              {bagPop > 0 && !reducedMotion && <div key={`flare${bagPop}`} aria-hidden="true" style={{position:"absolute",left:"50%",top:"55%",width:170,height:170,margin:"-85px 0 0 -85px",borderRadius:"50%",pointerEvents:"none",zIndex:-1,
-                background:"repeating-conic-gradient(from 0deg, rgba(255,216,77,0.95) 0deg 9deg, rgba(255,216,77,0) 9deg 24deg)",
-                WebkitMask:"radial-gradient(circle, #000 18%, rgba(0,0,0,0.7) 40%, transparent 70%)",mask:"radial-gradient(circle, #000 18%, rgba(0,0,0,0.7) 40%, transparent 70%)",
-                animation:"bagFlare 1.1s ease-out both"}}/>}
-              <div key={`bag${bagPop}`} style={{position:"relative",animation:bagPop > 0 && !reducedMotion ? "bagPop 0.55s cubic-bezier(.3,1.4,.5,1) both" : "none"}}>
-              <img src="/stickers/money-bag.webp" alt="" aria-hidden="true" width="76" height="93" style={{display:"block",width:76,height:"auto"}}/>
-              <div style={{position:"absolute",left:"49%",top:"57%",transform:"translate(-50%,-50%) scaleX(0.82)",lineHeight:1}}><span aria-label="Box office" style={{display:"inline-block",fontFamily:"'Outfit',sans-serif",fontWeight:900,fontSize:16,lineHeight:1,letterSpacing:"-0.03em",color:"#2A0E33",whiteSpace:"nowrap",animation:reducedMotion?"none":"scorePulse 0.28s ease"}}>+{money(scoreDisplay)}</span></div>
-              </div>
-              <div style={{...POPUP_YELLOW_TEXT,position:"absolute",left:"50%",top:"100%",marginTop:2,transform:"translateX(-50%)",fontSize:9.5,lineHeight:1,textTransform:"uppercase",whiteSpace:"nowrap"}}>Bonus budget</div>
-            </div>}
-            {(roundScore === 0 || trexLeaving) && <img src="/stickers/Very-happy.webp" alt="" aria-hidden="true" width="136" height="136" style={{position:"absolute",left:rx(bagX),top:my(358),width:136,height:136,transform:"translate(-50%,-50%)",filter:"drop-shadow(0 3px 0 rgba(28,29,33,0.6))",
-              ...(trexLeaving && !reducedMotion ? {animation:"trexPop 0.42s cubic-bezier(.4,0,.8,.4) both"} : stagedRise(320, 8, "translate(-50%,-50%)"))}}/>}
-            {!reducedMotion && WIN_FLASH_SPOTS.map(([x,y],i)=>(
-              <div key={`f${i}`} aria-hidden="true" style={{position:"absolute",left:`${x}%`,top:`${y}%`,width:96,height:96,opacity:0,pointerEvents:"none",zIndex:4,
-                background:"radial-gradient(circle, #FFFFFF 0%, rgba(255,255,255,0.85) 12%, rgba(255,250,220,0.35) 32%, rgba(255,255,255,0) 62%), linear-gradient(90deg, rgba(255,255,255,0) 44%, rgba(255,255,255,0.9) 50%, rgba(255,255,255,0) 56%) center/100% 4px no-repeat, linear-gradient(0deg, rgba(255,255,255,0) 44%, rgba(255,255,255,0.9) 50%, rgba(255,255,255,0) 56%) center/4px 100% no-repeat",
-                animation:`flashPop 0.55s ease-out ${WIN_FLASH_TIMES[i]/1000 - 0.04}s 1 both`}}/>
-            ))}
-
-            {showDots && <div aria-label="Card results" style={{position:"absolute",left:rx(290),top:my(356.5),transform:"translate(-50%,-50%)",display:"grid",gridTemplateColumns:"repeat(5, 26px)",gridTemplateRows:"repeat(2, 26px)",gap:"14px 9px",justifyContent:"center",...stagedRise(360, 8, "translate(-50%,-50%)")}}>
-              {Array.from({length:dotCount}).map((_,i)=>{
-                const bg = dotFor(i);
-                const glyph = glyphFor(i);
-                return (
-                  <div key={i} style={{width:26,height:26,borderRadius:"50%",background:bg,border:`1px solid ${T.border}`,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 2px 0 #1C1D21",opacity:i<dotRevealCount?1:0.2,transform:i<dotRevealCount?"scale(1)":"scale(0.8)",transition:"opacity 0.22s ease, transform 0.22s ease",...(i===cardIdx && i<dotRevealCount && !reducedMotion ? {animation:"dotBeat 2.4s ease-in-out 0.3s infinite"} : {})}}>
-                    {i<dotRevealCount && (glyph==="x" ? <IconXMark size={10} color="#F08D87"/> : glyph==="check" ? <IconCheck size={10} color="#6AE89D"/> : null)}
-                  </div>
-                );
-              })}
-            </div>}
-          </div>
-
-          {bonus && (<>
-            <div role="group" aria-label="Which came first?" style={{height:106,background:"rgba(14,10,44,0.6)",textAlign:"center",position:"relative",zIndex:3,
-              ...(reducedMotion ? {} : {animation:`bonusFadeIn 0.45s ease ${(WIN_FLASH_TIMES[WIN_FLASH_TIMES.length-1] + 1000)/1000}s both`})}}>
-              <div style={{...POPUP_YELLOW_TEXT,color:"#F6A507",fontSize:12,textTransform:"uppercase",position:"absolute",left:"50%",top:11,width:rx(370),transform:"translate(-50%,-50%)",lineHeight:1}}>{isDaily ? "Just for fun: which came out first?" : bonus.capped ? "Which came out first? (Budget's full)" : `+${money(1)} bonus: which came out first?`}</div>
-              {bonus.films.map((f,i)=>{
-                const a=bonus.answer, picked=a?.pick===i, older=bonus.years[i]<bonus.years[1-i];
-                return (
-                  <button key={i} onClick={(e)=>{ e.stopPropagation(); onBonus?.(i); }} disabled={!!a} aria-label={`${f} came first`}
-                    style={{...BTN.cyan,position:"absolute",left:rx(i ? 297 : 108.5),top:50,width:rx(181),minHeight:40,height:"auto",transform:"translate(-50%,-50%)",background:"#F28628",border:"2px solid #1C1D21",borderRadius:9,boxShadow:"0 4px 0 #1C1D21",padding:"4px 6px",boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",cursor:a?"default":"pointer",
-                      ...(a ? {background: older ? "#16A34A" : picked ? "#DC2626" : "#4B4F78"} : {})}}>
-                    <span style={{...WHITE_STICKER_TEXT,fontSize:f.length > 30 ? 8 : f.length > 18 ? 9 : 10.5,textTransform:"uppercase",lineHeight:1.12}}>{f}{a ? ` · ${bonus.years[i]}` : ""}</span>
-                  </button>
-                );
-              })}
-              {bonus.answer && (
-                <div role="status" aria-label="Bonus result" style={{...POPUP_YELLOW_TEXT,color:"#F6A507",fontSize:11.5,textTransform:"uppercase",position:"absolute",left:rx(204),top:92,width:rx(370),transform:"translate(-50%,-50%)",lineHeight:1}}>
-                  {bonus.answer.correct ? (isDaily ? "✓ Film buff! Certified cinephile" : bonus.capped ? `✓ Film buff! Budget's already maxed at ${money(STARTING_BUDGET)}` : `✓ Film buff! +${money(1)} to the budget`) : "✗ Nope, the other one. No bonus."}
-                </div>
-              )}
-            </div>
-            <div aria-hidden="true" style={{height:45}}/>
-          </>)}
-
-          <div style={{aspectRatio:"402 / 94",marginTop:0,...RESULT_FOOTER_BG,borderTop:`1px solid ${T.border}`,position:"relative"}}>
-            <button onClick={()=>setShowConnection(true)} aria-label="The Connection"
-              style={{position:"absolute",left:rx(24),top:rfy(17),width:rx(207),height:rfy(57),...BTN.cyan,padding:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
-              <span style={POPUP_BUTTON_TEXT}>The Connection</span>
-            </button>
-            <button onClick={onNext} aria-label={isLast ? "Finish" : "Next"}
-              style={{position:"absolute",right:rx(24),top:rfy(17),width:rx(105),height:rfy(57),...BTN.primary,padding:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
-              <span style={POPUP_BUTTON_TEXT}>{isLast ? "Finish" : "Next"}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (timedOut) {
-    return (
-      <div style={{position:"fixed",inset:0,zIndex:300,display:"flex",justifyContent:"center",alignItems:"flex-end",overflowY:"auto",background:"rgba(0,0,0,0.35)",backdropFilter:reducedMotion?"none":"blur(5px)",animation:reducedMotion?"none":transitionFamily.popupBackdropIn}}
-        onClick={e => e.target === e.currentTarget && !showConnection && onNext()}>
-
-        <div style={{position:"relative",width:"min(402px, 100vw)",margin:"0 auto",borderRadius:"12px 12px 0 0",overflow:"visible",boxShadow:T.shadowLg,...resultSheetBg,backgroundColor:T.bgDeep,animation:reducedMotion?"none":transitionFamily.popupSheetIn,transformOrigin:"50% 100%"}}>
-          <div style={{padding:"52px 22px 28px",minHeight:390,position:"relative",display:"flex",flexDirection:"column",justifyContent:"space-between"}}>
-            <div style={{position:"absolute",left:"50%",top:-22,transform:"translateX(-50%)",zIndex:2}}>
-              <IconStopwatch size={66}/>
-            </div>
-            <div>
-              <div style={{...POPUP_YELLOW_TEXT,textAlign:"center",fontSize:16.5,textTransform:"uppercase",lineHeight:1.14,letterSpacing:"0.02em",marginTop:10,marginBottom:12}}>
-                Time&apos;s Up!
-              </div>
-              <div style={{...POPUP_PLAIN_WHITE_TEXT,textAlign:"center",fontSize:9.8,textTransform:"uppercase",lineHeight:1.26,letterSpacing:"0.01em",margin:"0 auto",maxWidth:330}}>
-                The clock ran out. No points for
-                <br/>
-                this round.
-              </div>
-            </div>
-
-            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"nowrap"}}>
-              <div style={{marginLeft:SKIP_BAG_NUDGE_X}}><MoneyBag text={money(budgetLeft)} ariaLabel="Budget left" label="Budget left"/></div>
-
-              <div style={{display:showDots?"grid":"none",gridTemplateColumns:"repeat(5, 26px)",gridTemplateRows:"repeat(2, 26px)",gap:"12px 9px",justifyContent:"center",marginRight:2}}>
-                {Array.from({length:dotCount}).map((_,i)=>{
-                  const bg = dotFor(i);
-                  const glyph = glyphFor(i);
-                  return (
-                    <div key={i} style={{width:26,height:26,borderRadius:"50%",background:bg,border:`1px solid ${T.border}`,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 2px 0 #1C1D21",opacity:i<dotRevealCount?1:0.2,transform:i<dotRevealCount?"scale(1)":"scale(0.8)",transition:"opacity 0.22s ease, transform 0.22s ease",...(i===cardIdx && i<dotRevealCount && !reducedMotion ? {animation:"dotBeat 2.4s ease-in-out 0.3s infinite"} : {})}}>
-                      {i<dotRevealCount && (glyph==="x" ? <IconXMark size={10} color="#F08D87"/> : glyph==="check" ? <IconCheck size={10} color="#6AE89D"/> : null)}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div style={{height:94,marginTop:0,background:"transparent",borderTop:"none",position:"relative"}}>
-            <button onClick={onNext} aria-label={isLast ? "Finish" : "Next"}
-              style={{position:"absolute",right:24,top:17,width:105,height:57,...BTN.primary,padding:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
-              <span style={POPUP_BUTTON_TEXT}>{isLast ? "Finish" : "Next"}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!won) {
-    return (
-      <div style={{position:"fixed",inset:0,zIndex:300,display:"flex",justifyContent:"center",alignItems:"center",overflowY:"auto",padding:"80px 0 24px",boxSizing:"border-box",background:"rgba(0,0,0,0.35)",backdropFilter:reducedMotion?"none":"blur(5px)",animation:reducedMotion?"none":transitionFamily.popupBackdropIn}}
-        onClick={e => e.target === e.currentTarget && !showConnection && onNext()}>
-
-        <div style={{position:"relative",width:"min(402px, 100vw)",margin:"0 auto",borderRadius:"12px 12px 0 0",overflow:"visible",boxShadow:T.shadowLg,...resultSheetBg,backgroundColor:T.bgDeep,animation:reducedMotion?"none":transitionFamily.popupSheetIn,transformOrigin:"50% 100%"}}>
-          {!!resultLottieSrc && !reducedMotion && (
-            <LottieOverlay
-              key={`${resultLottieSrc}-${cardIdx}-miss`}
-              src={resultLottieSrc}
-              loop={false}
-              speed={0.98}
-              style={{
-                position:"absolute",
-                left:"50%",
-                top:"2%",
-                width:"min(88vw, 280px)",
-                height:"min(88vw, 280px)",
-                transform:"translateX(-50%)",
-                pointerEvents:"none",
-                opacity:cancelled ? 0.28 : 0.44,
-                zIndex:1,
-              }}
-            />
-          )}
-          <div style={{padding:"52px 22px 28px",minHeight:390,display:"flex",flexDirection:"column",justifyContent:"space-between",position:"relative"}}>
-            {cancelled && (
-              <div aria-label="Cancelled" role="img"
-                style={{position:"absolute",left:"50%",top:"56%",zIndex:5,transform:"translate(-50%,-50%) rotate(-12deg)",border:"3px solid #E8344E",borderRadius:6,padding:"4px 14px",color:"#E8344E",background:"rgba(28,29,33,0.35)",fontFamily:FONT_FIGMA_STICKER,fontSize:"clamp(26px, 9vw, 38px)",letterSpacing:"0.08em",lineHeight:1,whiteSpace:"nowrap",pointerEvents:"none",textShadow:"0 0 1px #E8344E",animation:reducedMotion?"none":"cancelStamp 380ms cubic-bezier(.3,1.6,.5,1) 900ms both"}}>
-                CANCELLED
-              </div>
-            )}
-            <div>
-              <div style={{...POPUP_YELLOW_TEXT,textAlign:"center",fontSize:16.5,textTransform:"uppercase",lineHeight:1.14,letterSpacing:"0.02em",marginBottom:12,position:"relative",zIndex:6}}>{msg.headline}</div>
-              <div style={{...POPUP_PLAIN_WHITE_TEXT,textAlign:"center",fontSize:11.5,textTransform:"uppercase",lineHeight:1.32,letterSpacing:"0.01em",margin:"0 auto",maxWidth:340,position:"relative",zIndex:6,textShadow:"0 2px 0 #1C1D21, 0 0 8px rgba(28,29,33,0.85)"}}>{msg.sub}</div>
-            </div>
-
-            {skipped && (
-              <div style={{height:170,display:"flex",alignItems:"center",justifyContent:"center",pointerEvents:"none",margin:"10px 0 8px"}}>
-                <img
-                  src={STICKER_ASSETS.trex.sad}
-                  alt=""
-                  aria-hidden="true"
-                  draggable="false"
-                  style={{
-                    display:"block",
-                    height:"100%",
-                    width:"auto",
-                    maxWidth:"82%",
-                    filter:"drop-shadow(0 14px 18px rgba(0,0,0,0.45))",
-                    animation:reducedMotion?"none":"skipSadFloat 1.9s ease-in-out infinite",
-                  }}
-                />
-              </div>
-            )}
-
-            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"nowrap"}}>
-              <div style={{marginLeft:SKIP_BAG_NUDGE_X}}><MoneyBag text={money(budgetLeft)} ariaLabel="Budget left" label="Budget left"/></div>
-
-              <div style={{display:showDots?"grid":"none",gridTemplateColumns:"repeat(5, 26px)",gridTemplateRows:"repeat(2, 26px)",gap:"12px 9px",justifyContent:"center",marginRight:2}}>
-                {Array.from({length:dotCount}).map((_,i)=>{
-                  const bg = dotFor(i);
-                  const glyph = glyphFor(i);
-                  return (
-                    <div key={i} style={{width:26,height:26,borderRadius:"50%",background:bg,border:`1px solid ${T.border}`,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 2px 0 #1C1D21",opacity:i<dotRevealCount?1:0.2,transform:i<dotRevealCount?"scale(1)":"scale(0.8)",transition:"opacity 0.22s ease, transform 0.22s ease",...(i===cardIdx && i<dotRevealCount && !reducedMotion ? {animation:"dotBeat 2.4s ease-in-out 0.3s infinite"} : {})}}>
-                      {i<dotRevealCount && (glyph==="x" ? <IconXMark size={10} color="#F08D87"/> : glyph==="check" ? <IconCheck size={10} color="#6AE89D"/> : null)}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div style={{height:94,marginTop:0,background:"transparent",borderTop:"none",position:"relative"}}>
-            <button onClick={onNext} aria-label={isLast || cancelled ? "Finish" : "Next"}
-              style={{position:"absolute",right:24,top:17,width:105,height:57,...BTN.primary,padding:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
-              <span style={POPUP_BUTTON_TEXT}>{isLast || cancelled ? "Finish" : "Next"}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-}
-
 //
 // CINEMA EXTRAS — film-themed animations and jokes (owner request 2026-10-21).
 // Original wording and generic cinema imagery only: no posters, logos, real quotes
@@ -3941,41 +3355,15 @@ const TRAILER_OPENERS = [
   "Coming soon to a phone near you…",
 ];
 
-// Spoof ratings in our own style (not the official rating-box design).
-function getSpoofRating(ratio) {
-  if (ratio >= 1)   return { code:"G",  label:"Got 'Em All",   color:"#6AE89D" };
-  if (ratio >= 0.7) return { code:"PG", label:"Pretty Good",   color:"#FFD84D" };
-  if (ratio >= 0.4) return { code:"M",  label:"Mixed Reviews", color:"#FFB347" };
-  return                   { code:"R",  label:"Rough Night",   color:"#F08D87" };
-}
-
-// Made-up publications and quotes.
-const CRITIC_OUTLETS = ["The Daily Plot", "Popcorn Quarterly", "Reel Talk Weekly", "The Mashup Monitor", "Sprocket & Spool"];
-const CRITIC_QUOTES = {
-  top:   ["I laughed, I cried, I named both films.", "A tour de force of knowing things.", "Flawless. I demand a sequel."],
-  good:  ["Mostly brilliant, occasionally confused. Like the films.", "A crowd-pleaser with only minor plot holes."],
-  mixed: ["Bold choices. Some of them were even right.", "Uneven, but the second act really found its feet."],
-  low:   ["I have seen worse. Not recently.", "The popcorn was excellent.", "Walked in confident. Walked out humbled."],
-};
-function getCriticReview(ratio) {
-  const tier = ratio >= 1 ? "top" : ratio >= 0.7 ? "good" : ratio >= 0.4 ? "mixed" : "low";
-  const stars = { top:5, good:4, mixed:3, low: ratio > 0 ? 2 : 1 }[tier];
-  const pool = CRITIC_QUOTES[tier];
-  return {
-    stars,
-    quote: pool[Math.floor(Math.random() * pool.length)],
-    outlet: CRITIC_OUTLETS[Math.floor(Math.random() * CRITIC_OUTLETS.length)],
-  };
-}
 
 // Badges, remembered between visits.
 const LS_BADGES = "plotmix_badges";
 const BADGES = [
-  { id:"directorsCut",    name:"Director's Cut",    emoji:"🎬", desc:"Solved a card with no hints" },
-  { id:"plotTwist",       name:"Plot Twist",        emoji:"🌀", desc:`Released a film with ${money(1)} left in the budget` },
-  { id:"boxOfficeSmash",  name:"Box Office Smash",  emoji:"💥", desc:"Solved 5 cards in a row" },
-  { id:"goldenPopcorn",   name:"Golden Popcorn",    emoji:"🍿", desc:"Solved every card in a full run" },
-  { id:"straightToVideo", name:"Straight to Video", emoji:"📼", desc:"Finished a run without releasing a single film" },
+  { id:"directorsCut",    name:"Didn't Call Anyone", emoji:"☎️", desc:"Saved a tape with no hints" },
+  { id:"plotTwist",       name:"Bus Fare Home",     emoji:"🪙", desc:`Saved a tape with only ${money(1)} of pay left` },
+  { id:"boxOfficeSmash",  name:"Earned a Break",    emoji:"☕", desc:"Saved 5 tapes in a row" },
+  { id:"goldenPopcorn",   name:"Full Shelf",        emoji:"📼", desc:"Saved every tape in a shift" },
+  { id:"straightToVideo", name:"Bargain Bin",       emoji:"🗑️", desc:"Finished a shift without saving a single tape" },
 ];
 function loadBadges() {
   try { const v = JSON.parse(localStorage.getItem(LS_BADGES) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -4096,19 +3484,11 @@ function FilmLeaderCountdown({onDone, reducedMotion=false}) {
     const id=setTimeout(()=>{ if(n===0) doneRef.current(); else setN(n-1); }, n===0 ? 450 : 700);
     return ()=>clearTimeout(id);
   },[n]);
+  // Owner 2026-12-29: true to the old film leaders, and it plays on the machine's own screen.
   return (
-    <div role="status" aria-label="Countdown" style={{position:"fixed",inset:0,zIndex:460,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(28,22,12,0.82)"}}>
-      <div style={{position:"relative",width:220,height:220,borderRadius:"50%",border:"4px solid #F3F4FF",background:"#3A3226",overflow:"hidden",boxShadow:"0 0 0 10px rgba(243,244,255,0.12)"}}>
-        {!reducedMotion && n>0 && (
-          <div key={n} style={{position:"absolute",inset:0,background:"conic-gradient(rgba(243,244,255,0.28) 0deg, rgba(243,244,255,0.28) 90deg, transparent 90deg)",animation:"leaderSweep 0.7s linear both"}}/>
-        )}
-        <div style={{position:"absolute",left:0,right:0,top:"50%",height:2,background:"rgba(243,244,255,0.55)"}}/>
-        <div style={{position:"absolute",top:0,bottom:0,left:"50%",width:2,background:"rgba(243,244,255,0.55)"}}/>
-        <div style={{position:"absolute",inset:26,borderRadius:"50%",border:"2px solid rgba(243,244,255,0.55)"}}/>
-        <div key={`num-${n}`} style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",...WHITE_STICKER_TEXT,fontSize:n===0?52:96,lineHeight:1,animation:reducedMotion?"none":"titlePop 0.3s ease both"}}>
-          {n===0 ? "GO!" : n}
-        </div>
-      </div>
+    <div role="status" aria-label="Countdown" style={{position:"absolute",inset:0}}>
+      <span className="sr-only">{n===0 ? "GO!" : n}</span>
+      <Clip name="count"/>
     </div>
   );
 }
@@ -4234,34 +3614,6 @@ function HolidayDecor({holiday, ornaments=true, reducedMotion=false}) {
 // Owner request 2026-10-26: the 3rd wrong guess on a card brings the crowd back to boo and throw
 // a tomato at the screen. 2.8 seconds, never blocks taps.
 const TOMATO_MS = 2800;
-function TomatoBoo() {
-  return (
-    <div role="status" aria-label="Boo" style={{position:"fixed",inset:0,zIndex:330,pointerEvents:"none",overflow:"hidden"}}>
-      {/* The splat stays on the "screen" a moment, dripping, then fades. */}
-      <div style={{position:"absolute",left:"50%",top:"34%",width:190,height:190,marginLeft:-95,marginTop:-95,animation:`tomatoSplat ${TOMATO_MS}ms ease both`}}>
-        <svg viewBox="0 0 200 200" width="190" height="190" aria-hidden="true">
-          <path d="M100 30 C120 34 128 18 140 30 C150 40 136 52 150 60 C168 66 186 58 184 78 C182 96 162 92 160 106 C158 120 178 130 166 146 C154 160 140 144 128 154 C116 164 118 184 100 182 C82 180 88 160 74 154 C60 148 48 166 36 152 C24 138 44 124 40 110 C36 96 14 98 16 80 C18 62 40 70 50 60 C60 50 48 36 62 28 C76 20 84 28 100 30 Z" fill="#D7261E" stroke="#7A0A10" strokeWidth="3"/>
-          <circle cx="58" cy="44" r="7" fill="#D7261E"/><circle cx="160" cy="48" r="5" fill="#D7261E"/><circle cx="176" cy="132" r="6" fill="#D7261E"/><circle cx="30" cy="120" r="5" fill="#D7261E"/>
-          <path d="M82 110 Q86 140 84 168 M118 116 Q120 136 119 150" stroke="#B3192C" strokeWidth="9" strokeLinecap="round" fill="none" style={{animation:`tomatoDrip ${TOMATO_MS}ms ease-in both`}}/>
-          <ellipse cx="86" cy="76" rx="18" ry="10" fill="#FF6B6B" opacity="0.6"/>
-          <path d="M92 92 l6 -10 6 10 M100 84 v-8" stroke="#2E7D32" strokeWidth="4" strokeLinecap="round" fill="none"/>
-        </svg>
-      </div>
-      {/* The tomato, thrown from the crowd. */}
-      <div style={{position:"absolute",left:"62%",bottom:40,width:44,height:44,marginLeft:-22,animation:"tomatoThrow 0.65s cubic-bezier(.3,.6,.5,1) 0.3s both"}}>
-        <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
-          <circle cx="22" cy="25" r="17" fill="#E4322B" stroke="#1C1D21" strokeWidth="2"/>
-          <path d="M22 9 l-6 -3 4 5 -8 1 8 2 -4 5 6 -4 6 4 -4 -5 8 -2 -8 -1 4 -5 Z" fill="#2E7D32" stroke="#1C1D21" strokeWidth="1"/>
-          <ellipse cx="15" cy="20" rx="4" ry="6" fill="#fff" opacity="0.35"/>
-        </svg>
-      </div>
-      <div style={{position:"absolute",left:"50%",bottom:76,transform:"translateX(-50%)",...WHITE_STICKER_TEXT,fontSize:34,color:"#FFB4B4",animation:`booShake ${TOMATO_MS}ms ease both`}}>BOO!</div>
-      <div style={{position:"absolute",left:0,right:0,bottom:0,height:64,animation:`audienceInLong ${TOMATO_MS}ms ease both`}}>
-        <AudienceRow mood="groan"/>
-      </div>
-    </div>
-  );
-}
 
 // Owner request 2026-10-26: sit idle too long and the usher's flashlight sweeps across.
 const USHER_IDLE_MS = 30000;
@@ -4279,19 +3631,6 @@ function Usher() {
 }
 
 // Owner request 2026-10-26: paparazzi flashes on the end screen after a perfect run.
-function CameraFlashes() {
-  useEffect(() => { SFX.shutter(8); }, []);
-  const spots = [[12, 18], [82, 12], [30, 34], [70, 30], [8, 58], [90, 52], [22, 80], [78, 76], [50, 8], [55, 64]];
-  return (
-    <div aria-label="Camera flashes" role="img" style={{position:"fixed",inset:0,zIndex:730,pointerEvents:"none"}}>
-      {spots.map(([x, y], i) => (
-        <div key={i} style={{position:"absolute",left:`${x}%`,top:`${y}%`,width:90,height:90,opacity:0,
-          background:"radial-gradient(circle, #FFFFFF 0%, rgba(255,255,255,0.85) 12%, rgba(255,250,220,0.35) 32%, rgba(255,255,255,0) 62%)",
-          animation:`flashPop 1.6s ease-out ${(i * 0.37) % 1.6}s 3`}}/>
-      ))}
-    </div>
-  );
-}
 
 // Between cards (alternative): a camera iris. Six overlapping steel blades swirl shut to a point
 // and open again, like a real lens aperture (owner request 2026-11-05: not a cartoon circle).
@@ -4303,155 +3642,18 @@ const IRIS_BLADE = (() => {
   const d0 = d(0), dp = d(-1);
   return [[0, 0], d0, [d0[0] * L, d0[1] * L], [dp[0] * L, dp[1] * L]].map(p => p.map(n => +n.toFixed(3)).join(",")).join(" ");
 })();
-function IrisWipe() {
-  return (
-    <div role="status" aria-label="Iris change" style={{position:"fixed",inset:0,zIndex:305,pointerEvents:"none",overflow:"hidden"}}>
-      <svg width="100%" height="100%" viewBox="-100 -90 200 200" preserveAspectRatio="xMidYMid slice" style={{position:"absolute",inset:0,display:"block"}}>
-        <defs>
-          <linearGradient id="irisBlade" x1="0" y1="0" x2="1" y2="0.6"><stop offset="0" stopColor="#4A4A56"/><stop offset="0.35" stopColor="#24242C"/><stop offset="1" stopColor="#0E0E13"/></linearGradient>
-        </defs>
-        <g style={{transformBox:"view-box",transformOrigin:"0px 0px",animation:`irisTurn ${IRIS_MS}ms cubic-bezier(.6,0,.4,1) both`}}>
-          {[0,1,2,3,4,5].map(i => (
-            <g key={i} transform={`rotate(${i * 60})`}>
-              <polygon points={IRIS_BLADE} fill="url(#irisBlade)" stroke="#9A9AA8" strokeWidth="1.2" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
-                style={{animation:`irisSlide ${IRIS_MS}ms cubic-bezier(.6,0,.4,1) both`}}/>
-            </g>
-          ))}
-        </g>
-      </svg>
-    </div>
-  );
-}
 // Between cards (alternative): a classic black-and-white clapperboard drops in, its striped
 // arm snaps shut on the hinge, and it lifts away (owner reference 2026-11-05).
 const CLAPPER_SLAM_MS = 1250;
 const CLAPPER_STRIPES = "repeating-linear-gradient(115deg,#F7F4EE 0 22px,#141418 22px 44px)";
-function ClapperSlam({scene}) {
-  const ink = "#F7F4EE";
-  const label = {fontFamily:"'Outfit',sans-serif",fontWeight:800,fontSize:13,letterSpacing:"0.06em",color:ink,textTransform:"uppercase",lineHeight:1};
-  const chalk = {fontFamily:FONT_FIGMA_STICKER,fontSize:13,color:ink,lineHeight:1,whiteSpace:"nowrap"};
-  const today = new Date();
-  const date = `${String(today.getMonth()+1).padStart(2,"0")}/${String(today.getDate()).padStart(2,"0")}`;
-  const row = (name, value) => (
-    <div style={{display:"flex",alignItems:"flex-end",gap:8}}>
-      <span style={label}>{name}</span>
-      <span style={{flex:1,borderBottom:`2px solid ${ink}`,paddingBottom:2,textAlign:"left",...chalk}}>{value}</span>
-    </div>
-  );
-  const cell = (name, value, last) => (
-    <div style={{flex:1,borderRight:last ? "none" : `2px solid ${ink}`,padding:"6px 4px 8px",display:"flex",flexDirection:"column",alignItems:"center",gap:7}}>
-      <span style={{...label,fontSize:11}}>{name}</span>
-      <span style={{...chalk,fontSize:20}}>{value}</span>
-    </div>
-  );
-  return (
-    <div role="status" aria-label="Clapper change" style={{position:"fixed",inset:0,zIndex:305,pointerEvents:"none",display:"flex",alignItems:"center",justifyContent:"center",
-      background:"rgba(11,8,18,0.55)",animation:`leaderFade ${CLAPPER_SLAM_MS}ms linear both`}}>
-      <div style={{position:"relative",width:264,filter:"drop-shadow(0 10px 18px rgba(0,0,0,0.55))",animation:`slamDrop ${CLAPPER_SLAM_MS}ms cubic-bezier(.2,.9,.3,1) both`}}>
-        <div style={{position:"absolute",left:0,right:0,top:0,height:32,transformOrigin:"12px 30px",animation:`slamArm ${CLAPPER_SLAM_MS}ms ease-in both`,
-          background:CLAPPER_STRIPES,border:"3px solid #141418",borderRadius:"3px 3px 2px 2px",boxSizing:"border-box"}}/>
-        <div style={{marginTop:34,height:32,background:CLAPPER_STRIPES,backgroundPosition:"22px 0",border:"3px solid #141418",borderBottomWidth:2,boxSizing:"border-box"}}/>
-        <div aria-hidden="true" style={{position:"absolute",left:5,top:26,width:15,height:15,borderRadius:"50%",background:"radial-gradient(circle at 35% 35%,#F2F2F2,#8C8C94 60%,#4A4A52)",border:"2px solid #141418",boxSizing:"border-box",zIndex:2}}/>
-        <div style={{background:"#141418",borderRadius:"0 0 10px 10px",padding:"14px 16px 0",display:"flex",flexDirection:"column",gap:12}}>
-          <div style={{...label,fontFamily:FONT_FIGMA_STICKER,fontWeight:400,fontSize:22,letterSpacing:"0.04em",textAlign:"center",paddingBottom:2}}>Hollywood</div>
-          {row("Production", "PlotMix")}
-          {row("Director", "You")}
-          {row("Camera", "T. Rex")}
-          <div style={{display:"flex",margin:"2px -16px 0",borderTop:`2px solid ${ink}`}}>
-            {cell("DATE", date)}
-            {cell("SCENE ", scene)}
-            {cell("TAKE", 1, true)}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // Between cards (alternative): wide film strips race down both sides and the projector flickers.
 const FILM_REEL_MS = 950;
-function FilmReelChange() {
-  return (
-    <div role="status" aria-label="Film reel change" style={{position:"fixed",inset:0,zIndex:305,pointerEvents:"none",overflow:"hidden",animation:`filmJitter ${FILM_REEL_MS}ms steps(10) both`}}>
-      {["left","right"].map(side=>(
-        <div key={side} style={{position:"absolute",top:"-10%",bottom:"-10%",[side]:0,width:54,backgroundImage:FILM_STRIP_BG,backgroundSize:"54px 72px",backgroundRepeat:"repeat-y",
-          boxShadow:"0 0 12px rgba(0,0,0,0.5)",animation:`filmSideIn${side==="left"?"L":"R"} ${FILM_REEL_MS}ms ease both, filmRoll ${FILM_REEL_MS}ms linear both`}}/>
-      ))}
-      <div style={{position:"absolute",inset:0,background:"#FFF8E7",animation:`projectorFlicker ${FILM_REEL_MS}ms linear both`}}/>
-      <div style={{position:"absolute",inset:0,background:"repeating-linear-gradient(90deg, transparent 0 37px, rgba(28,22,12,0.35) 37px 38px, transparent 38px 113px, rgba(255,255,255,0.5) 113px 114px)",animation:`filmScratch ${FILM_REEL_MS}ms steps(6) both`}}/>
-    </div>
-  );
-}
 
 // Between cards: an old film-leader countdown, "5, 4, blip!" (owner request 2026-10-25).
 const LEADER_BLIP_MS = 1300;
-function LeaderBlip() {
-  const [step, setStep] = useState(5); // 5, 4, then 0 = the blip
-  useEffect(() => {
-    SFX.leaderBeep(step === 0);
-    if (step === 0) return;
-    const id = setTimeout(() => setStep(step === 5 ? 4 : 0), 420);
-    return () => clearTimeout(id);
-  }, [step]);
-  return (
-    <div role="status" aria-label="Next card countdown" style={{position:"fixed",inset:0,zIndex:305,pointerEvents:"none",display:"flex",alignItems:"center",justifyContent:"center",
-      background:"rgba(28,22,12,0.9)",animation:`leaderFade ${LEADER_BLIP_MS}ms linear both`}}>
-      <div style={{position:"absolute",inset:0,background:"repeating-linear-gradient(90deg, transparent 0 37px, rgba(255,255,255,0.18) 37px 38px, transparent 38px 113px, rgba(255,255,255,0.3) 113px 114px)",animation:"filmScratch 0.8s steps(6) infinite"}}/>
-      <div style={{position:"relative",width:200,height:200,borderRadius:"50%",border:"4px solid #F3F4FF",background:"#3A3226",overflow:"hidden",boxShadow:"0 0 0 10px rgba(243,244,255,0.12)"}}>
-        {step > 0 && <div key={step} style={{position:"absolute",inset:0,background:"conic-gradient(rgba(243,244,255,0.28) 0deg, rgba(243,244,255,0.28) 90deg, transparent 90deg)",animation:"leaderSweep 0.42s linear both"}}/>}
-        <div style={{position:"absolute",left:0,right:0,top:"50%",height:2,background:"rgba(243,244,255,0.55)"}}/>
-        <div style={{position:"absolute",top:0,bottom:0,left:"50%",width:2,background:"rgba(243,244,255,0.55)"}}/>
-        <div style={{position:"absolute",inset:24,borderRadius:"50%",border:"2px solid rgba(243,244,255,0.55)"}}/>
-        {step > 0 && (
-          <div key={`n${step}`} style={{position:"absolute",inset:0,display:"flex",alignItems:"center",justifyContent:"center",...WHITE_STICKER_TEXT,fontSize:92,lineHeight:1}}>{step}</div>
-        )}
-      </div>
-      {step === 0 && <div style={{position:"absolute",inset:0,background:"#FFFDF2",animation:"leaderBlip 0.35s ease-out both"}}/>}
-    </div>
-  );
-}
 
 // Red curtains that part to reveal the screen, with an optional trailer-voice line.
-function CurtainReveal({line=null, zIndex=600, reducedMotion=false, colors=null}) {
-  const [visible,setVisible]=useState(true);
-  useEffect(()=>{
-    if(reducedMotion) return;
-    SFX.curtain(line ? 2.3 : 0.25);
-    const id=setTimeout(()=>setVisible(false), line ? 4100 : 2100);
-    return ()=>clearTimeout(id);
-  },[reducedMotion, line]);
-  if(reducedMotion || !visible) return null;
-  // With a line, the curtains wait until it has been read (owner feedback 2026-10-26).
-  const delay = line ? 2.3 : 0.25;
-  const [c0, c1] = colors || curtainColors();
-  // Velvet with deep pleats: the folds bunch up as each side is drawn to the wings, and the
-  // hem lags a little behind the top like real fabric (owner request 2026-11-05).
-  const pleats = `repeating-linear-gradient(90deg, rgba(0,0,0,0.38) 0px, rgba(0,0,0,0) 7px, rgba(255,255,255,0.13) 13px, rgba(0,0,0,0) 19px, rgba(0,0,0,0.38) 26px)`;
-  const velvet = `linear-gradient(180deg, rgba(0,0,0,0) 55%, rgba(0,0,0,0.35) 100%), ${pleats}, repeating-linear-gradient(90deg, ${c0} 0px, ${c1} 13px, ${c0} 26px)`;
-  const swagFill = `linear-gradient(180deg, ${c1}, ${c0})`;
-  const SWAGS = 5;
-  return (
-    <div aria-hidden="true" style={{position:"fixed",inset:0,zIndex,pointerEvents:"none",overflow:"hidden"}}>
-      <div style={{position:"absolute",top:0,bottom:0,left:0,width:"51%",background:velvet,boxShadow:"inset -14px 0 22px rgba(0,0,0,0.5)",transformOrigin:"0 0",animation:`curtainLeft 1.6s cubic-bezier(.55,.05,.35,1) ${delay}s both`}}/>
-      <div style={{position:"absolute",top:0,bottom:0,right:0,width:"51%",background:velvet,boxShadow:"inset 14px 0 22px rgba(0,0,0,0.5)",transformOrigin:"100% 0",animation:`curtainRight 1.6s cubic-bezier(.55,.05,.35,1) ${delay}s both`}}/>
-      {Array.from({length:SWAGS}).map((_,i)=>(
-        <div key={i} style={{position:"absolute",top:-4,left:`${i*(100/SWAGS) - 2}%`,width:`${100/SWAGS + 4}%`,height:78,zIndex:2,background:swagFill,
-          WebkitMask:"radial-gradient(ellipse 52% 100% at 50% 0, #000 98%, transparent 100%)",mask:"radial-gradient(ellipse 52% 100% at 50% 0, #000 98%, transparent 100%)",
-          boxShadow:"inset 0 -6px 0 #F6A507",transformOrigin:"50% 0",
-          animation:`curtainSwag 1.2s cubic-bezier(.5,0,.3,1) ${delay + 0.15 + Math.abs(i-(SWAGS-1)/2)*0.09}s both`}}>
-          <div style={{position:"absolute",inset:0,background:"repeating-radial-gradient(ellipse 60% 120% at 50% -10%, rgba(0,0,0,0) 0 10px, rgba(0,0,0,0.28) 14px, rgba(0,0,0,0) 18px)"}}/>
-          <div style={{position:"absolute",left:"6%",right:"6%",bottom:0,height:7,background:"repeating-linear-gradient(90deg, #F6A507 0 2px, transparent 2px 5px)",opacity:0.9}}/>
-        </div>
-      ))}
-      <div style={{position:"absolute",top:0,left:0,right:0,height:16,zIndex:3,background:`linear-gradient(${c0},${c1})`,borderBottom:"3px solid #F6A507",animation:`curtainValance 0.9s ease-in ${delay+0.75}s both`}}/>
-      {line && (
-        <div style={{position:"absolute",left:24,right:24,top:"42%",textAlign:"center",...YELLOW_STICKER_TEXT,fontSize:"clamp(16px, 5vw, 22px)",lineHeight:1.3,textTransform:"uppercase",animation:"trailerLine 2.8s ease both"}}>
-          {line}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // A losing card's frame "burns" in the projector before the result appears.
 function FilmBurn() {
@@ -4484,9 +3686,8 @@ function BadgeToast({badges, onDone}) {
   return (
     <div role="status" style={{position:"fixed",top:"max(6px, calc(100dvh - 868px))",left:"calc(50% - 1.5px)",transform:"translateX(-50%)",zIndex:520,pointerEvents:"none",display:"flex",flexDirection:"column",gap:6,alignItems:"center",animation:"badgeDrop 6.1s cubic-bezier(.3,1,.4,1) both"}} onAnimationEnd={e=>{ if (e.target===e.currentTarget && onDone) onDone(); }}>
       {badges.map(b=>(
-        <div key={b.id} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,width:"min(330px, calc(100vw - 24px))",minHeight:38,boxSizing:"border-box",padding:"6px 14px",background:"#FFD84D",border:"2px solid #1C1D21",borderRadius:12,boxShadow:"0 3px 0 #1C1D21",whiteSpace:"nowrap"}}>
-          <span style={{fontSize:18,lineHeight:1}}>{b.emoji}</span>
-          <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:11,color:"#1C1D21",textTransform:"uppercase"}}>{b.title || `Badge unlocked: ${b.name}`}</span>
+        <div key={b.id} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,width:"min(330px, calc(100vw - 24px))",minHeight:38,boxSizing:"border-box",padding:"6px 14px",background:"#0046C4",border:"3px solid #08080A",borderRadius:6,boxShadow:"0 5px 12px rgba(0,0,0,0.7)",whiteSpace:"nowrap"}}>
+          <span style={{fontFamily:VT,fontSize:22,lineHeight:1,color:"#E4E9FA",textShadow:"0 0 6px rgba(175,195,255,0.6)",textTransform:"uppercase"}}>{b.title || `New pin: ${b.name}`}</span>
         </div>
       ))}
     </div>
@@ -4627,13 +3828,16 @@ function loadPowerups() { const v = readJSON(LS_POWERUPS, null); return { hint: 
 function addPowerups(add) { const p = loadPowerups(); const next = { hint: p.hint + (add.hint || 0), peek: p.peek + (add.peek || 0) }; writeJSON(LS_POWERUPS, next); return next; }
 function usePowerup(kind) { const p = loadPowerups(); if (!p[kind]) return false; writeJSON(LS_POWERUPS, { ...p, [kind]: p[kind] - 1 }); return true; }
 
-// Arcade prizes: curtain colours for the Daily and end-screen curtains.
+// Arcade prizes: colours for the shop's neon (they were curtain colours before The Night Shift, owner
+// decision 2026-12-30; the saved ids are unchanged, so colours already won carry over).
+const NEON = { blue: "#2F7BFF", emerald: "#14E07A", gold: "#FFB21E" };
+function neonColor() { const p = loadPrizes(), c = CURTAINS.find((x) => x.id === p.curtain && (!x.prize || p.won.includes(x.prize))); return NEON[c?.id] || null; }
 const CURTAINS = [
-  { id: "red",     name: "Red Velvet",    colors: ["#8E0F1F", "#C21E32"], prize: null },
-  { id: "blue",    name: "Midnight Blue", colors: ["#0E1A4F", "#2A3FA8"], prize: "bronze" },
-  { id: "emerald", name: "Emerald Green",       colors: ["#0B4A33", "#16875C"], prize: "silver" },
+  { id: "red",     name: "Hot Pink",    colors: ["#8E0F1F", "#C21E32"], prize: null },
+  { id: "blue",    name: "Electric Blue", colors: ["#0E1A4F", "#2A3FA8"], prize: "bronze" },
+  { id: "emerald", name: "Emerald",       colors: ["#0B4A33", "#16875C"], prize: "silver" },
   // The hardest to get (owner decision 2026-10-25): 3 Dailies in a row with no wrong guess at all.
-  { id: "gold",    name: "Gold Lamé",     colors: ["#8A5A00", "#E0A82E"], prize: "perfectDaily3" },
+  { id: "gold",    name: "Gold",     colors: ["#8A5A00", "#E0A82E"], prize: "perfectDaily3" },
 ];
 const PRIZE_TIERS = [
   { id: "gold",   min: 150, name: "Gold Reel",   emoji: "🥇", powerups: { hint: 1, peek: 1 }, reward: "a Free Hint and a Popcorn Peek" },
@@ -4832,21 +4036,12 @@ function PopcornBucketIcon({size=34}) {
 // (the Film Vault was removed, owner decision 2026-10-25).
 // A little stage curtain in the given colours (for the curtain picker).
 function CurtainSwatch({colors}) {
-  const [c0, c1] = colors;
-  const id = `cs-${c0.slice(1)}-${c1.slice(1)}`;
+  const c = NEON[CURTAINS.find((x) => x.colors === colors)?.id] || "#FF2E7E"; // a bent piece of neon tube
   return (
-    <svg viewBox="0 0 64 48" width="64" height="48" aria-hidden="true">
-      <defs>
-        <linearGradient id={id} x1="0" x2="1" y1="0" y2="0" spreadMethod="repeat" gradientTransform="scale(0.14 1)">
-          <stop offset="0" stopColor={c0}/><stop offset="0.5" stopColor={c1}/><stop offset="1" stopColor={c0}/>
-        </linearGradient>
-      </defs>
-      <rect x="0" y="0" width="64" height="48" rx="4" fill="#120C26"/>
-      <path d="M2 6 H30 C30 20 22 30 14 34 C10 36 8 42 10 47 H2 Z" fill={`url(#${id})`} stroke="#1C1D21" strokeWidth="1"/>
-      <path d="M62 6 H34 C34 20 42 30 50 34 C54 36 56 42 54 47 H62 Z" fill={`url(#${id})`} stroke="#1C1D21" strokeWidth="1"/>
-      <path d="M12 33 q4 2 8 0 M44 33 q4 2 8 0" stroke="#F6A507" strokeWidth="2" fill="none" strokeLinecap="round"/>
-      <rect x="0" y="0" width="64" height="8" rx="2" fill={c0} stroke="#1C1D21" strokeWidth="1"/>
-      <path d="M0 8 Q4 12 8 8 Q12 12 16 8 Q20 12 24 8 Q28 12 32 8 Q36 12 40 8 Q44 12 48 8 Q52 12 56 8 Q60 12 64 8" fill={c1} stroke="#1C1D21" strokeWidth="0.8"/>
+    <svg width="58" height="40" viewBox="0 0 58 40" aria-hidden="true" style={{borderRadius:5,background:"#120C14"}}>
+      <path d="M8 24 C14 8 22 8 27 20 S42 33 50 15" fill="none" stroke={c} strokeWidth="9" strokeLinecap="round" opacity="0.35"/>
+      <path d="M8 24 C14 8 22 8 27 20 S42 33 50 15" fill="none" stroke={c} strokeWidth="4.5" strokeLinecap="round"/>
+      <path d="M8 24 C14 8 22 8 27 20 S42 33 50 15" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round"/>
     </svg>
   );
 }
@@ -4857,10 +4052,10 @@ function CurtainPicker() {
   const pick = (id) => { const next = { ...prizes, curtain: id }; writeJSON(LS_PRIZES, next); setPrizes(next); };
   return (
     <div style={{marginTop:18}}>
-      <div style={{fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:13,margin:"0 0 8px"}}>Your curtains</div>
+      <div style={{fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:13,margin:"0 0 8px"}}>Your neon sign</div>
       <div style={{display:"flex",gap:8,flexWrap:"wrap",justifyContent:"center"}}>
         {CURTAINS.filter((c) => !c.prize || prizes.won.includes(c.prize)).map((c) => (
-          <button key={c.id} onClick={() => pick(c.id)} aria-pressed={prizes.curtain === c.id} aria-label={`Curtains: ${c.name}`}
+          <button key={c.id} onClick={() => pick(c.id)} aria-pressed={prizes.curtain === c.id} aria-label={`Neon: ${c.name}`}
             style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:"6px 8px",borderRadius:10,cursor:"pointer",
               background:prizes.curtain === c.id ? "#FFD84D" : "rgba(255,255,255,0.12)",border:"2px solid #1C1D21"}}>
             <CurtainSwatch colors={c.colors}/>
@@ -6137,7 +5332,7 @@ function ArcadeScreen({onBack, reducedMotion=false, embedded=false}) {
             <div style={{fontFamily:"'Outfit',sans-serif",fontSize:14,margin:"8px 0 14px"}}>
               {result.reason === "time" ? "Time's up! You lasted all 45 seconds." : `Out of lives after ${result.seconds} second${result.seconds === 1 ? "" : "s"}!`} You scored {result.score} point{result.score === 1 ? "" : "s"}.
               {result.prize ? ` You won ${result.prize.reward} to use in Standard or Speed Run.` : " Keep popping!"}
-              {result.prize && result.isNew && CURTAINS.some((c) => c.prize === result.prize.id) ? ` New curtains unlocked: ${CURTAINS.find((c) => c.prize === result.prize.id).name} (choose them on the Popcorn Panic screen).` : ""}
+              {result.prize && result.isNew && CURTAINS.some((c) => c.prize === result.prize.id) ? ` New neon colour: ${CURTAINS.find((c) => c.prize === result.prize.id).name} (choose them on the Popcorn Panic screen).` : ""}
             </div>
             <button onClick={onBack} style={{...BTN.cyan,width:"100%",padding:"12px 0"}}>
               <span style={{...WHITE_STICKER_TEXT,fontSize:12,textTransform:"uppercase"}}>{embedded ? "Back to the game" : "Done"}</span>
@@ -6401,8 +5596,24 @@ function ArcadeScreen({onBack, reducedMotion=false, embedded=false}) {
 // 
 // HANGMAN TITLE — dashes that reveal as films are found
 // 
-function HangmanTitle({card, found, guesses=[], reducedMotion=false, peek=false}) {
+// The largest tile that lets the whole title fit the space on the counter.
+function tileFit(title, roomW, roomH) {
+  for (const w of [34, 31, 28, 25, 23, 21, 19]) {
+    const gap = w > 30 ? 14 : 11;
+    let rows = 1, x = 0;
+    title.split(" ").forEach((word) => {
+      const need = [...word].reduce((n, ch) => n + (/[a-z0-9]/i.test(ch) ? w : 12) + 1, 0) - 1;
+      if (x > 0 && x + gap + need > roomW) { rows += 1; x = 0; }
+      x += (x ? gap : 0) + need;
+      while (x > roomW) { rows += 1; x -= roomW; }
+    });
+    const h = Math.round(w * 1.1);
+    if (rows * (h + 9) <= roomH || w === 19) return { w, h, gap };
+  }
+}
+function HangmanTitle({card, found, guesses=[], reducedMotion=false, peek=false, roomW=362, roomH=150}) {
   const title = card.mashedTitle || card.movies.join(" + ");
+  const tile = tileFit(title, roomW, roomH);
 
   // Reveal any title word typed in any guess, even if the full guess is wrong.
   const titleTokenSet = new Set(
@@ -6520,9 +5731,9 @@ function HangmanTitle({card, found, guesses=[], reducedMotion=false, peek=false}
   });
 
   return (
-    <div style={{display:"flex",flexWrap:"wrap",gap:"7px 14px",alignItems:"center",maxWidth:"100%",overflowX:"hidden",overflowY:"visible",paddingBottom:4}}>
+    <div style={{display:"flex",flexWrap:"wrap",gap:`5px ${tile.gap}px`,alignItems:"center",maxWidth:"100%",overflowX:"hidden",overflowY:"visible",paddingBottom:4}}>
       {words.map((word, wi) => {
-        const mustWrapInsideWord = word.text.length > 9;
+        const mustWrapInsideWord = word.text.length * (tile.w + 1) > roomW;
         return (
         <div key={wi} style={{display:"flex",gap:1,flexShrink:mustWrapInsideWord ? 1 : 0,flexWrap:mustWrapInsideWord ? "wrap" : "nowrap",maxWidth:"100%",overflow:"visible",paddingBottom:4}}>
           {word.text.split("").map((ch, ci) => {
@@ -6536,14 +5747,12 @@ function HangmanTitle({card, found, guesses=[], reducedMotion=false, peek=false}
             const rev = shouldReveal(word.start + ci);
             return (
               <div key={ci} style={{
-                width:34,height:37,flexShrink:0,
+                width:tile.w,height:tile.h,flexShrink:0,
                 display:"flex",alignItems:"center",justifyContent:"center",
-                background:T.surfaceAlt,
-                border:`1px solid ${T.border}`,
-                borderRadius:9,
-                boxShadow:"0 4px 0 #1C1D21",
+                backgroundImage:"url(/combo/tiles.webp)",backgroundSize:"400% 100%",backgroundPosition:`${((word.start+ci)*7+ci)%4/3*100}% 0`,
+                filter:"drop-shadow(0 4px 3px rgba(0,0,0,0.6))",
                 fontFamily:"'Outfit',sans-serif",
-                fontSize:16,
+                fontSize:tile.w<26?13.5:16,
                 fontWeight:700,
                 // Solved: white tiles flip one by one and come back showing the letter in green
                 // (#15803D, contrast about 5:1 on white). The colour changes at the half-turn.
@@ -6577,14 +5786,10 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
   // A hint that would spend the card's last points would end the card on the spot
   // (it looked like the game skipped it, owner report 2026-11-02), so it is blocked.
   const unaffordable = (cost) => pointsLeft <= cost;
-  const [showHintAnim, setShowHintAnim] = useState(true);
   const [recentlyUnlocked, setRecentlyUnlocked] = useState(null);
-  const hintAnim = typeof hintAnimationSrc === "string"
-    ? { src: hintAnimationSrc, width: 320, aboveGap: 8, liftY: -120 }
-    : (hintAnimationSrc || null);
-  useEffect(() => {
-    setShowHintAnim(true);
-  }, [hintAnim?.src]);
+  // Taps only count once the strip has stopped moving, or they can land on the wrong key.
+  const [ready, setReady] = useState(!!reducedMotion);
+  useEffect(() => { if (ready) return; const id = setTimeout(() => setReady(true), 740); return () => clearTimeout(id); }, []);
   const hd = card.hintData;
   const yearGenreRevealed = hintsRevealed.includes(HINT_TIERS[0].id);
   const actorsRevealed = hintsRevealed.includes(HINT_TIERS[1].id);
@@ -6593,7 +5798,7 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
   const yearGenreOff = yearGenreRevealed || unaffordable(HINT_TIERS[0].rewardPenalty);
   const whisperOff = whisperRevealed || unaffordable(HINT_TIERS[2].rewardPenalty);
   const actorsOff = actorsRevealed || unaffordable(HINT_TIERS[1].rewardPenalty);
-  const noPts = (revealed, cost) => !revealed && unaffordable(cost) ? " · over budget" : "";
+  const noPts = (revealed, cost) => !revealed && unaffordable(cost) ? " · you can't afford it" : "";
 
   const revealWithFx = (tierId) => {
     if (tierId === HINT_TIERS[1].id) SFX.rip();
@@ -6607,24 +5812,20 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
     return () => clearTimeout(id);
   }, [recentlyUnlocked]);
 
-  // Owner 2026-11-05: the hint sheet was "lame and tame". It is now a studio's secret script
-  // notes: each film is a kraft-paper reel card, locked clues are blacked-out REDACTED bars,
-  // and the Director's Whisper is a speech bubble from the director's megaphone.
+  // Owner 2026-12-29: hints are a strip of film pulled out of the machine's mouth. Each frame is
+  // still dark until you pay to develop it.
   const Redacted = ({w = 190}) => (
-    <span aria-hidden="true" style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:w,height:20,background:"#141418",borderRadius:2,transform:"rotate(-0.6deg)",
-      boxShadow:"inset 0 0 0 1px rgba(255,255,255,0.06)"}}>
-      <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:8.5,letterSpacing:"0.22em",color:"#E8344E"}}>REDACTED</span>
-    </span>
+    <span aria-hidden="true" style={{display:"inline-block",width:w,maxWidth:"100%",height:17,borderRadius:2,background:"repeating-linear-gradient(90deg, rgba(255,190,110,0.16) 0 9px, rgba(255,190,110,0.05) 9px 13px)"}}/>
   );
   const FilmBoxes = ({i}) => {
     const f = hd?.films?.[i];
     const pulse = (id) => !reducedMotion && recentlyUnlocked===id ? "vaultUnlockPulse 0.48s ease" : "none";
-    const line = {fontFamily:FONT_FIGMA_STICKER,fontSize:13,color:"#2B1E14",lineHeight:1.2,textAlign:"center"};
+    const line = {fontFamily:VT,fontSize:25,color:"#FFF3DC",lineHeight:1.05,textAlign:"center",textShadow:"0 0 8px rgba(255,190,110,0.7)"};
+    const lit = yearGenreRevealed || actorsRevealed;
     return (
-      <div style={{position:"relative",margin:"0 auto 14px",width:"94%",transform:`rotate(${i ? 1.6 : -1.6}deg)`,filter:"drop-shadow(0 4px 0 #1C1D21)"}}>
-        <div style={{position:"relative",background:"linear-gradient(180deg,#E4D3AE,#D3BD93)",padding:"10px 26px 12px",WebkitMask:TICKET_EDGES,mask:TICKET_EDGES,display:"flex",flexDirection:"column",alignItems:"center",gap:7}}>
-          <div style={{position:"absolute",inset:"5px 11px",border:"2px solid #B0463E",borderRadius:3,pointerEvents:"none"}}/>
-          <div style={{fontFamily:FONT_FIGMA_STICKER,fontSize:10,color:"#B0463E",letterSpacing:"0.12em"}}>REEL {i+1}</div>
+      <div style={{position:"relative",margin:"0 0 6px"}}>
+        <div style={{position:"relative",background:lit?"radial-gradient(ellipse at 50% 40%, #A85F1C 0%, #5E2A0B 60%, #371504 100%)":"radial-gradient(ellipse at 50% 40%, #3A2010, #1C0E06)",borderRadius:5,padding:"8px 14px 11px",display:"flex",flexDirection:"column",alignItems:"center",gap:7}}>
+          <div style={{fontFamily:VT,fontSize:17,lineHeight:1,color:"#F2A65A",letterSpacing:"0.08em"}}>MOVIE {i+1}</div>
           <div style={{...line,animation:pulse(HINT_TIERS[0].id)}}>
             {yearGenreRevealed&&f ? `${f.year} ${f.genre.toUpperCase()}` : <Redacted/>}
           </div>
@@ -6649,77 +5850,56 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
     );
   };
 
-  // A clue button: icon chip on the left, a tilted price-tag sticker on the right.
-  const ClueButton = ({onClick, off, done, bg, icon, label, cost, warn}) => (
+  // A clue button: a player key with its price on a handwritten tag.
+  const ClueButton = ({onClick, off, done, how, label, cost, warn}) => (
     <button onClick={onClick} disabled={off}
-      style={{...BTN.cyan,background:bg,opacity:off&&!done?0.45:1,cursor:off?"not-allowed":"pointer",padding:"9px 10px 9px 8px",display:"flex",alignItems:"center",gap:10,textAlign:"left",
-        ...(done ? {filter:"saturate(0.55)"} : {})}}>
-      <span aria-hidden="true" style={{flex:"none",width:34,height:34,borderRadius:"50%",background:"#FFF8E6",border:"2px solid #1C1D21",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,lineHeight:1}}>{icon}</span>
-      <span style={{...WHITE_STICKER_TEXT,flex:1,fontSize:12.5,letterSpacing:"0.03em",textTransform:"uppercase",lineHeight:1.15}}>{label}{done?" ✓":""}{warn}</span>
-      <span style={{flex:"none",fontFamily:FONT_FIGMA_STICKER,fontSize:12,color:"#1C1D21",background:done?"#B9B4D6":"#FFD84D",border:"2px solid #1C1D21",borderRadius:"4px 12px 12px 4px",padding:"5px 8px 5px 12px",transform:"rotate(4deg)",position:"relative",textShadow:"none"}}>
-        <span aria-hidden="true" style={{position:"absolute",left:4,top:"50%",width:5,height:5,marginTop:-2.5,borderRadius:"50%",background:"#1C1D21"}}/>
+      style={{...key(done?"dark":"cream"),opacity:off&&!done?0.45:1,cursor:off?"not-allowed":"pointer",width:"100%",minHeight:46,padding:"6px 10px 6px 14px",display:"flex",alignItems:"center",gap:10,textAlign:"left"}}>
+      <span style={{flex:1,fontSize:12.5,lineHeight:1.15}}>{how}<span style={{display:"block",fontFamily:VT,fontSize:18,lineHeight:1,textTransform:"none",marginTop:3}}>{label}{done?" ✓":""}{warn}</span></span>
+      <span style={{flex:"none",fontFamily:VT,fontSize:23,lineHeight:1,color:"#17131C",background:done?"#8C8878":"#EFE27A",padding:"4px 8px",transform:"rotate(3deg)",boxShadow:"0 2px 4px rgba(0,0,0,0.4)"}}>
         -{cost}
       </span>
     </button>
   );
 
   return (
-    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",zIndex:390,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"150px 16px 16px"}}
+    <div style={{position:"fixed",inset:0,background:"rgba(2,4,8,0.62)",zIndex:390,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"0 16px 16px"}}
       onClick={e=>e.target===e.currentTarget&&onClose()}>
       <div style={{position:"relative",width:"100%",maxWidth:400,overflow:"visible"}}>
-        {hintAnim?.src && showHintAnim && (
-          <div style={{position:"fixed",left:"50%",top:`calc(max(64px, env(safe-area-inset-top)) + ${hintAnim.aboveGap ?? 8}px)`,transform:"translateX(-50%)",zIndex:430,pointerEvents:"none"}}>
-            <ChromaKeyVideo
-              src={hintAnim.src}
-              autoPlay={true}
-              loop={false}
-              width={hintAnim.width ?? 320}
-              height={hintAnim.width ?? 320}
-              onEnded={() => setShowHintAnim(false)}
-              style={{filter:"drop-shadow(0 14px 24px rgba(0,0,0,0.42))",transform:`translateY(${hintAnim.liftY ?? -120}px)`}}
-            />
-          </div>
-        )}
-        <div style={{width:"100%",maxHeight:"85vh",overflowY:"auto",overflowX:"hidden",...SUNBURST_BG,border:`2px solid ${T.border}`,borderRadius:T.rXl,boxShadow:"0 6px 0 #1C1D21, 0 18px 40px rgba(0,0,0,0.45)",padding:"58px 18px 22px",animation:reducedMotion?"none":transitionFamily.hintIn,position:"relative",transformOrigin:"50% 100%"}}>
-        <button onClick={onClose} aria-label="Close hints" style={{position:"absolute",top:14,right:14,width:30,height:30,background:"#4845F3",border:`2px solid ${T.border}`,borderRadius:7,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
-          <IconX size={11}/>
+        {(() => { const holes = "repeating-linear-gradient(180deg, transparent 0 8px, #DDE6E4 8px 20px, transparent 20px 28px)"; return (
+        <div style={{width:"100%",maxHeight:"92vh",overflowY:"auto",overflowX:"hidden",boxSizing:"border-box",background:`${holes} 8px 0/11px 100% no-repeat, ${holes} calc(100% - 8px) 0/11px 100% no-repeat, linear-gradient(90deg,#1B0F08,#2B180C 50%,#1B0F08)`,boxShadow:"0 18px 40px rgba(0,0,0,0.8)",padding:"16px 28px 20px",animation:reducedMotion?"none":"comboPull 0.7s steps(8) both",pointerEvents:ready?"auto":"none",position:"relative"}}>
+        <button onClick={onClose} aria-label="Close hints" style={{...key("cream"),position:"absolute",top:12,right:28,width:40,height:36,display:"flex",alignItems:"center",justifyContent:"center",zIndex:2}}>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2 2 14" stroke="currentColor" strokeWidth="3.600"/></svg>
         </button>
-        <div style={{position:"relative",textAlign:"center",marginBottom:18}}>
-          <div style={{...YELLOW_STICKER_TEXT,fontSize:20,textTransform:"uppercase",lineHeight:1.05}}>Hints</div>
-          <div style={{...POPUP_PLAIN_WHITE_TEXT,fontSize:10,textTransform:"uppercase",letterSpacing:"0.06em",marginTop:6,opacity:0.9}}>Leaked script notes. Every peek costs the studio.</div>
-          <div aria-hidden="true" style={{position:"absolute",left:-2,top:-34,transform:"rotate(-10deg)",border:"2.5px solid #E8344E",borderRadius:5,padding:"3px 8px",fontFamily:FONT_FIGMA_STICKER,fontSize:10,letterSpacing:"0.1em",color:"#E8344E",background:"rgba(255,255,255,0.08)"}}>TOP SECRET</div>
+        <div style={{fontFamily:VT,color:"#FFF3DC",margin:"0 48px 12px 2px"}}>
+          <div style={{fontSize:34,lineHeight:1}}>HINTS</div>
+          <div style={{fontSize:19,lineHeight:1.05,color:"#F2A65A"}}>Asking for help comes out of your pay.</div>
         </div>
 
-        <FilmBoxes i={0}/>
-        <FilmBoxes i={1}/>
+        {FilmBoxes({i:0})}
+        {FilmBoxes({i:1})}
         {whisperText && (
-          <div style={{display:"flex",alignItems:"flex-start",gap:8,margin:"4px 0 4px"}}>
-            <span aria-hidden="true" style={{flex:"none",fontSize:30,lineHeight:1,marginTop:8,transform:"scaleX(-1)",filter:"drop-shadow(0 2px 0 #1C1D21)"}}>📣</span>
-            <div aria-label="Director's Whisper" style={{position:"relative",flex:1,background:whisperRevealed?"#FFF8E6":"#2A2440",border:"2px solid #1C1D21",borderRadius:14,boxShadow:"0 3px 0 #1C1D21",padding:"10px 12px",minHeight:20,
+          <div style={{display:"flex",margin:"0 0 4px"}}>
+            <div aria-label="The customer" style={{position:"relative",flex:1,background:whisperRevealed?"radial-gradient(ellipse at 50% 40%, #A85F1C 0%, #5E2A0B 60%, #371504 100%)":"radial-gradient(ellipse at 50% 40%, #3A2010, #1C0E06)",borderRadius:5,padding:"10px 14px",minHeight:20,
               animation:!reducedMotion && recentlyUnlocked==="whisper" ? "vaultUnlockPulse 0.48s ease" : "none"}}>
-              <span aria-hidden="true" style={{position:"absolute",left:-9,top:16,width:14,height:14,background:whisperRevealed?"#FFF8E6":"#2A2440",borderLeft:"2px solid #1C1D21",borderBottom:"2px solid #1C1D21",transform:"rotate(45deg)"}}/>
               {!whisperRevealed && <div aria-hidden="true" style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",justifyContent:"center",gap:6,padding:"0 14px"}}>
-                {["92%","70%"].map(w=><span key={w} style={{display:"block",width:w,height:9,background:"#141418",borderRadius:2}}/>)}
+                {["92%","70%"].map(w=><span key={w} style={{display:"block",width:w,height:12,background:"repeating-linear-gradient(90deg, rgba(255,190,110,0.16) 0 9px, rgba(255,190,110,0.05) 9px 13px)",borderRadius:2}}/>)}
               </div>}
-              <span style={{position:"relative",fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:14,lineHeight:1.4,color:T.textPrimary,visibility:whisperRevealed?"visible":"hidden"}}>
-                {whisperText}
+              <span style={{position:"relative",fontFamily:"'Outfit',sans-serif",fontWeight:600,fontSize:15,lineHeight:1.35,color:"#FFF3DC",visibility:whisperRevealed?"visible":"hidden"}}>
+                <b>Customer:</b> “{whisperText}”
               </span>
             </div>
           </div>
         )}
 
-        <div style={{display:"flex",flexDirection:"column",gap:10,marginTop:16}}>
-          <ClueButton onClick={()=>revealWithFx(HINT_TIERS[0].id)} off={yearGenreOff} done={yearGenreRevealed} bg="#1FB5D8" icon="📅"
-            label="Year & Genre" cost={money(1)} warn={noPts(yearGenreRevealed,HINT_TIERS[0].rewardPenalty)}/>
+        <div style={{display:"flex",flexDirection:"column",gap:10,marginTop:16,fontFamily:FONT_FIGMA_STICKER}}>
+          {ClueButton({onClick:()=>revealWithFx(HINT_TIERS[0].id),off:yearGenreOff,done:yearGenreRevealed,how:"Check the computer",label:"Year & Genre",cost:money(1),warn:noPts(yearGenreRevealed,HINT_TIERS[0].rewardPenalty)})}
           {whisperText && (
-            <ClueButton onClick={()=>revealWithFx("whisper")} off={whisperOff} done={whisperRevealed} bg="#8F7BFD" icon="📣"
-              label="Director's Whisper" cost={money(2)} warn={noPts(whisperRevealed,HINT_TIERS[2].rewardPenalty)}/>
+            ClueButton({onClick:()=>revealWithFx("whisper"),off:whisperOff,done:whisperRevealed,how:"Phone the customer",label:"They describe both movies",cost:money(2),warn:noPts(whisperRevealed,HINT_TIERS[2].rewardPenalty)})
           )}
-          <ClueButton onClick={()=>revealWithFx(HINT_TIERS[1].id)} off={actorsOff} done={actorsRevealed} bg="#F2569B" icon="⭐"
-            label="Lead Actors" cost={money(3)} warn={noPts(actorsRevealed,HINT_TIERS[1].rewardPenalty)}/>
+          {ClueButton({onClick:()=>revealWithFx(HINT_TIERS[1].id),off:actorsOff,done:actorsRevealed,how:"Read the box",label:"Lead Actors",cost:money(3),warn:noPts(actorsRevealed,HINT_TIERS[1].rewardPenalty)})}
           {powerups && (powerups.hint>0 || powerups.peek>0 || freeHints.length>0 || peekUsed) && (
             <div style={{marginTop:6,paddingTop:12,borderTop:"1px dashed rgba(255,255,255,0.35)",display:"flex",flexDirection:"column",gap:8}}>
-              <div style={{...YELLOW_STICKER_TEXT,fontSize:11,textAlign:"center",textTransform:"uppercase"}}>Arcade power-ups</div>
+              <div style={{fontFamily:VT,fontSize:21,lineHeight:1,color:"#F2A65A",textAlign:"center"}}>Won at the snack counter</div>
               {(() => {
                 // With every hint already shown there is nothing for it to reveal: say so and keep
                 // it for a later card (owner report 2026-10-26: it looked clickable but did nothing).
@@ -6728,7 +5908,7 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
                 return (
                   <button onClick={onFreeHint} disabled={!usable}
                     aria-label={`Use a Free Hint (${powerups.hint} left)`}
-                    style={{...BTN.cyan,background:"#FFD84D",padding:"11px 0",opacity:usable?1:0.4,cursor:usable?"pointer":"not-allowed"}}>
+                    style={{...key("cream"),width:"100%",padding:"12px 8px",opacity:usable?1:0.4,cursor:usable?"pointer":"not-allowed"}}>
                     <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:11.5,color:"#1C1D21",textTransform:"uppercase"}}>
                       {nothingLeft && powerups.hint > 0 ? `🎟️ Free Hint · no hints left to reveal · saved for later (${powerups.hint})` : `🎟️ Free Hint · next hint costs 0 pts · ${powerups.hint} left`}
                     </span>
@@ -6737,13 +5917,13 @@ function HintsModal({card, hintsRevealed, onReveal, onClose, hintAnimationSrc, r
               })()}
               <button onClick={onPeek} disabled={!powerups.peek || peekUsed}
                 aria-label={`Use a Popcorn Peek (${powerups.peek} left)`}
-                style={{...BTN.cyan,background:"#FFF8E6",padding:"11px 0",opacity:powerups.peek && !peekUsed?1:0.4,cursor:powerups.peek && !peekUsed?"pointer":"not-allowed"}}>
+                style={{...key("cream"),width:"100%",padding:"12px 8px",opacity:powerups.peek && !peekUsed?1:0.4,cursor:powerups.peek && !peekUsed?"pointer":"not-allowed"}}>
                 <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:11.5,color:"#1C1D21",textTransform:"uppercase"}}>🍿 Popcorn Peek · every 3rd letter{peekUsed?" ✓":""} · {powerups.peek} left</span>
               </button>
             </div>
           )}
         </div>
-        </div>
+        </div>); })()}
       </div>
     </div>
   );
@@ -6772,12 +5952,9 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   const [showHints,setShowHints]=useState(false);
   const [showMissShake, setShowMissShake] = useState(false);
   const [cardTransitionPhase, setCardTransitionPhase] = useState("in"); // in | out | idle
-  const [genreTransition, setGenreTransition] = useState(null);
-  const recentSwapKindsRef = useRef([]);
   const missShakeTimerRef = useRef(null);
   const cardSwapTimerRef = useRef(null);
   const cardSwapSettleTimerRef = useRef(null);
-  const genreTransitionTimerRef = useRef(null);
   const [showWinAnimation,setShowWinAnimation]=useState(false);
   const [winAnimationSrc,setWinAnimationSrc]=useState(null);
   const [winAnimationDurationMs,setWinAnimationDurationMs]=useState(2200);
@@ -6788,11 +5965,9 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   const guessInputRef=useRef(null);
   // The typing box is "docked" when it is pinned against the bottom button bar
   // (short screens); it then gets a backdrop so the plot scrolls cleanly behind it.
-  const guessDockRef=useRef(null);
   const footerBarRef=useRef(null);
   // The letter tiles: after each guess the page scrolls them into view (owner request 2026-10-22).
   const hangmanRef=useRef(null);
-  const [guessDocked,setGuessDocked]=useState(false);
   const [results,setResults]=useState(initialState?.results||[]);
   const [totalScore,setTotalScore]=useState(initialState?.totalScore||0);
   const [streak,setStreak]=useState(()=>loadStreak());
@@ -6810,15 +5985,62 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   const [audience,setAudience]=useState(null);     // {key, mood: "cheer"|"groan"}
   const [usher,setUsher]=useState(null);
   const [boo,setBoo]=useState(null); // 3rd wrong guess: the crowd boos and throws a tomato
-  const [clapper,setClapper]=useState(null);
-  const clapperTimerRef=useRef(null);
+  const [themedWeek]=useState(()=>activeHoliday());
+  const [dailyLine]=useState(()=>mode.isDaily && !initialState ? pickRandom("trailer", themedWeek?.lines || TRAILER_OPENERS) : null);
+  // The Combo's current move: eating, chewing, spitting out, swallowing, or just talking.
+  const playIdRef=useRef(1);
+  const [play,setPlay]=useState(()=> reducedMotion || mode.timeLimit ? null
+    : initialState ? {id:1, name:"show", show:"on", next:"burp"}
+    : dailyLine ? {id:1, name:"show", show:"on", next:"eat", line:dailyLine, ms:2900} : {id:1, name:"show", show:"punch", next:"eat"});
+  const act=(name,extra={})=>setPlay({id:++playIdRef.current, name, ...extra});
+  const skipShow=()=>setPlay(cur=>cur?.name==="show"&&cur.show==="fired"?null:cur?.name==="show"&&!["on","punch"].includes(cur.show)?{id:++playIdRef.current,name:"burp"}:cur?.name==="show"||cur?.name==="eat"?null:cur);
+  // What's on after this tape, chosen and fetched ahead of time.
+  const adAfterRef=useRef(1+Math.floor(Math.random()*3)), upNextRef=useRef("eat");
+  useEffect(()=>{
+    if(mode.timeLimit||mode.isDaily||reducedMotion) return;
+    upNextRef.current = cardIdx===adAfterRef.current && !readJSON("plotmix_force_show",null) ? "ad" : nextShow();
+    warmShow(upNextRef.current);
+  },[cardIdx]);
+  // One screen, no scrolling. On short phones the shelf is cropped first; if that isn't enough the
+  // tiles lie over the tape slot and step aside whenever the machine is busy with its mouth.
+  // Measured once per width, so opening the keyboard doesn't rearrange the scene.
+  const [view,setView]=useState(()=>({w:window.innerWidth,h:window.innerHeight}));
+  const [kb,setKb]=useState(0); // how far to move the deck while the on-screen keyboard is open
+  useEffect(()=>{
+    let first={w:window.innerWidth,h:window.innerHeight};
+    const on=()=>{
+      const w=window.innerWidth,h=window.innerHeight,vv=window.visualViewport,k=Math.min(402,w)/402;
+      if(w!==first.w||h>first.h){ first={w,h}; setView(first); }
+      const hidden=vv?h-vv.height-vv.offsetTop:0, typing=document.activeElement?.classList?.contains("guess-input");
+      // Only the typing window stays above the keyboard; its own Go key replaces the Guess key.
+      setKb(typing && hidden>120 ? Math.round(hidden-104*k) : typing && first.h-h>120 ? -Math.round(104*k) : 0);
+    };
+    window.addEventListener("resize",on); window.visualViewport?.addEventListener("resize",on); window.visualViewport?.addEventListener("scroll",on);
+    return ()=>{ window.removeEventListener("resize",on); window.visualViewport?.removeEventListener("resize",on); window.visualViewport?.removeEventListener("scroll",on); };
+  },[]);
+  const sceneK = Math.min(402,view.w)/402;
+  const roomTall = Math.max(640, view.h/sceneK);
+  const crop = Math.round(Math.min(118, Math.max(0, 874-roomTall)));
+  const chipsH = guesses.length ? 30 : 0;
+  const tilesEnd = crop+roomTall-DECK_H-8-chipsH;
+  const tilesTop = Math.min(562, tilesEnd-118), tilesRoom = Math.min(170, tilesEnd-tilesTop), tight = tilesTop<552;
+  // Now and then the picture goes to snow until somebody slaps the set. Once per game, never while
+  // typing, never in Speed Run. Tapping the TV slaps it sooner.
+  const [broken,setBroken]=useState(false);
+  const brokenDoneRef=useRef(false);
+  const [staticCount,setStaticCount]=useState(0); // every time the picture goes, the dinosaur has moved
+  const [neon]=useState(neonColor);
+  const [backOfBox,setBackOfBox]=useState(false);
+  const msgRef=useRef(null), deckSaysRef=useRef(null);
+  const [shiftNo]=useState(()=>{ const n=readJSON("plotmix_shifts",0); return (Number.isFinite(n)?n:0)+1; });
+  const mouthBusy = !!play && play.name!=="say" && !reducedMotion;
+  const lostLineRef=useRef(null), freeLineRef=useRef(null);
+  useEffect(()=>{ preloadCombo(); },[]);
   const [popKey,setPopKey]=useState(0);
   const [badgeToast,setBadgeToast]=useState(null);
   // 5 in a row earns a Popcorn Panic play; on Next the player chooses to play it now or keep guessing.
   const [arcadeOffer,setArcadeOffer]=useState(null); // null | {stage:"ask"|"playing", badges}
   const badgeToastTimerRef=useRef(null);
-  const [themedWeek]=useState(()=>activeHoliday());
-  const [dailyLine]=useState(()=>mode.isDaily && !initialState ? pickRandom("trailer", themedWeek?.lines || TRAILER_OPENERS) : null);
 
   useEffect(() => {
     const invalidDeck = !Array.isArray(deck) || deck.length !== mode.roundCount;
@@ -6877,13 +6099,6 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   const runStreak=isRewound ? trailingSolvedStreak(results, cardIdx)
     : (cardLost || skipped) ? 0
     : trailingSolvedStreak(results, cardIdx) + (both ? 1 : 0);
-  // The button art shows the two original hints left; the Whisper is extra.
-  const artHintCount = hintsRevealed.filter((id)=>id!=="whisper").length;
-  const hintButtonSrc = artHintCount===0
-    ? "/design-reference/Guess%20button-2.svg" // 2/2
-    : artHintCount===1
-      ? "/design-reference/Guess%20button-1.svg" // 1/2
-      : "/design-reference/Guess%20button.svg"; // 0/2
   // A finished card shows the points it actually scored (0 if lost or skipped).
   const liveCardPts = viewOnly && pastResult
     ? (typeof pastResult.reward === "number" ? pastResult.reward : 0)
@@ -6906,7 +6121,10 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   useEffect(()=>{
     const prev=prevFoundRef.current;
     const newFind=found.some((f,i)=>f&&!prev[i]);
-    if(newFind){ SFX.pop(); buzz(25); setPopKey(k=>k+1); }
+    if(newFind){
+      SFX.pop(); buzz(25); setPopKey(k=>k+1);
+      if(!both && !viewOnly && !(found[0]&&found[1])) act("say",{say:["PAUSE","OK. THAT'S ONE.","One movie to go."],hold:1300});
+    }
     prevFoundRef.current=found;
   },[found[0],found[1]]);
 
@@ -6930,23 +6148,22 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   const handleGuess=(g)=>{
     if(cardLost||both||viewOnly) return;
     const state = guessClassification(g, card);
+    setBroken(false);
     if(state==="match"){ SFX.comboNote(comboRef.current); comboRef.current+=1; }
     if(state==="miss"){
       comboRef.current=0;
       SFX.wrong();
       buzz([30,50,30]);
-      // The 3rd wrong guess on a card: the crowd boos and throws a tomato (instead of the clapper).
+      // The 3rd wrong guess on a card: the studio audience on the TV boos.
       const endsCard = guessPenalty(g, card) >= currentReward;
       if(wrongGuessCount+1 === 3 && !endsCard && !reducedMotion){
-        SFX.boo(); SFX.splat(0.95);
+        SFX.boo();
         setBoo({key:Date.now()});
+        act("chew",{say:["LIVE","BOO!","The studio audience has seen enough."],hold:1000});
       }
       // The next take, unless this miss spent the card's last points.
       else if(!endsCard){
-        SFX.clap();
-        setClapper({key:Date.now(), take:wrongGuessCount+2, note:pickRandom("directorNote", DIRECTOR_NOTES)});
-        if (clapperTimerRef.current) clearTimeout(clapperTimerRef.current);
-        clapperTimerRef.current = setTimeout(() => setClapper(null), 1400);
+        act("chew",{say:["STOP",pickRandom("comboNo",NO_LINES),`Bite ${wrongGuessCount+2}`],hold:700});
       }
       if (!reducedMotion) {
         setShowMissShake(false);
@@ -6956,62 +6173,17 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
       }
     }
     setGuesses(p=>[...p,g]);
-    // After the tiles update, bring them into view if they are off screen or hidden
-    // behind the pinned typing box, so the player sees what the guess revealed.
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      const el=hangmanRef.current; if(!el) return;
-      const r=el.getBoundingClientRect();
-      const viewH=window.visualViewport ? window.visualViewport.height : window.innerHeight;
-      const dock=guessDockRef.current ? guessDockRef.current.getBoundingClientRect().top : viewH;
-      const visibleBottom=Math.min(viewH, dock);
-      if(r.top>=8 && r.bottom<=visibleBottom) return;
-      window.scrollBy({top:r.top-12, behavior:reducedMotion?"auto":"smooth"});
-    }));
   };
 
+  // Between cards the machine puts something on, never one of the last three (owner request
+  // 2026-12-29), then burps up the next tape. In Speed Run the clock is running, so it only burps.
   const runCardSwap = (commit) => {
-    if (reducedMotion) {
-      commit();
-      return;
-    }
-    const transitionMeta = GENRE_TRANSITION_META[transitionFamily.name] || GENRE_TRANSITION_META.punchy;
-    // Two card changes, picked at random but never the same one three times running
-    // (owner request 2026-10-26): the "5, 4, blip!" leader or the film-reel run.
-    // Four card changes, picked at random but never the same one twice in a row
-    // (owner requests 2026-10-26): countdown, iris wipe, film reel, clapperboard slam.
-    const KINDS = ["leader", "iris", "reel", "clapper"];
-    const recent = recentSwapKindsRef.current;
-    let kind = KINDS[Math.min(KINDS.length - 1, Math.floor(Math.random() * KINDS.length))];
-    if (recent[0] === kind) kind = KINDS[(KINDS.indexOf(kind) + 1) % KINDS.length];
-    const forced = readJSON("plotmix_force_card_change", null); // lets the tests pick one
-    if (KINDS.includes(forced)) kind = forced;
-    recentSwapKindsRef.current = [kind, ...recent].slice(0, 2);
-    if (kind === "reel") SFX.projector();
-    if (kind === "iris") SFX.iris();
-    if (kind === "clapper") SFX.slate();
-    setGenreTransition({
-      kind,
-      scene: cardIdx + 2, // the card about to show, numbered from 1 (fixed now, before the card changes)
-      nonce: Date.now(),
-      name: transitionFamily.name,
-      tag: transitionMeta.tag,
-      emoji: transitionMeta.emoji,
-      anim: transitionMeta.anim,
-    });
-    if (genreTransitionTimerRef.current) clearTimeout(genreTransitionTimerRef.current);
-    genreTransitionTimerRef.current = setTimeout(() => setGenreTransition(null),
-      { reel: FILM_REEL_MS, leader: LEADER_BLIP_MS, iris: IRIS_MS, clapper: CLAPPER_SLAM_MS }[kind]);
-
-    setCardTransitionPhase("out");
-    if (cardSwapTimerRef.current) clearTimeout(cardSwapTimerRef.current);
-    if (cardSwapSettleTimerRef.current) clearTimeout(cardSwapSettleTimerRef.current);
-    cardSwapTimerRef.current = setTimeout(() => {
-      commit();
-      setCardTransitionPhase("in");
-      cardSwapSettleTimerRef.current = setTimeout(() => {
-        setCardTransitionPhase("idle");
-      }, 420);
-    }, 190);
+    commit();
+    if (reducedMotion) return;
+    // The commercial runs once per game, somewhere after the first few tapes.
+    const show = mode.timeLimit ? "burp" : upNextRef.current;
+    if (show === "ad") winToy("rex"); // he is on the counter when the commercial ends
+    if (show === "burp" || show === "eat") act(show); else act("show", { show });
   };
 
   // Reveal a hint tier — modular, add future tiers to HINT_TIERS array
@@ -7113,21 +6285,14 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
     setShowSkipConfirm(false);
     setPhase("playing");
     setRewindIdx(target===cardIdx?null:target);
+    setPlay(null);
   };
   const canRewind = activeIdx>0;
   const showRewindButton = activeIdx>0;
   const skipEnabled = !mode.isDaily;
-  const footerBackgroundSrc = showRewindButton
-    ? (artHintCount===0 ? "/design-reference/Group%2097.svg" : artHintCount===1 ? "/design-reference/Group%20102.svg" : "/design-reference/Group%20103.svg")
-    : (artHintCount===0 ? "/design-reference/Group%2098.svg" : artHintCount===1 ? "/design-reference/Group%20100.svg" : "/design-reference/Group%20101.svg");
-  const hintButtonLeft = showRewindButton ? 106.5 : 18.5;
-  const guessButtonLeft = showRewindButton ? 180.5 : 103.5;
-  const guessButtonWidth = skipEnabled ? (showRewindButton ? 134 : 192) : (showRewindButton ? 206 : 284);
-  const skipButtonLeft = showRewindButton ? 322.5 : 315.5;
   const canReturnToCurrent = isRewound && activeIdx!==cardIdx;
   const canOpenSkipConfirm = skipEnabled && !canReturnToCurrent && !viewOnly && !showSkipConfirm && !showHints;
-  const footerX = (px) => `${(px / 402) * 100}%`;
-  const footerY = (px) => `${(px / 94) * 100}%`;
+
   const showingResult = phase === "result" && !isRewound;
   const hideGameplayForResult = false;
   const handleFooterRightAction=()=>{
@@ -7152,7 +6317,7 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
       if(isLast){
         clearSession(mode.id);
         const dailyReplay = mode.isDaily && !completeDaily(totalScore, buildShareText(mode, nextResults, totalScore), nextResults);
-        onComplete(nextResults,totalScore,streak,{dailyReplay});
+        onComplete(nextResults,totalScore,streak,{dailyReplay,pay:Math.max(0,currentReward)});
         return;
       }
       runCardSwap(() => {
@@ -7195,7 +6360,7 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
     if(isLast||!both||timedOut){
       clearSession(mode.id);
       const dailyReplay = mode.isDaily && !completeDaily(newTotal, buildShareText(mode, nextResults, newTotal), nextResults);
-      onComplete(nextResults,newTotal,newStreak,{dailyReplay});
+      onComplete(nextResults,newTotal,newStreak,{dailyReplay,fired:cardLost&&!timedOut,pay:both?Math.min(STARTING_BUDGET,currentReward+roundScore+bonusPts):Math.max(0,currentReward)});
       return;
     }
     runCardSwap(() => {
@@ -7217,7 +6382,7 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
     if(isLast){
       clearSession(mode.id);
       const dailyReplay = mode.isDaily && !completeDaily(totalScore, buildShareText(mode, nextResults, totalScore), nextResults);
-      onComplete(nextResults,totalScore,streak,{dailyReplay});
+      onComplete(nextResults,totalScore,streak,{dailyReplay,pay:Math.max(0,currentReward)});
       return;
     }
     runCardSwap(() => {
@@ -7251,10 +6416,8 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
     prevGuessCountRef.current=guesses.length;
     if(guesses.length<=prev||viewOnly) return;
     if(both) SFX.winCheer();        // "ta-da!", applause and whistles, different every time
-    else if(cardLost) SFX.groan();
-    if(reducedMotion) return;
-    if(both) setAudience({key:Date.now(),mood:"cheer"});
-    else if(cardLost) setAudience({key:Date.now(),mood:"groan"});
+    if(both) act("spit",{delay:700});
+    else if(cardLost) act("gulp");
   },[guesses.length]);
   useEffect(()=>{
     if(!audience) return;
@@ -7298,18 +6461,55 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   const cleanSolve = both && wrongWordPenalty===0 && hintsRevealed.every(id=>freeHints.includes(id));
   const budgetRoom = Math.max(0, STARTING_BUDGET - currentReward);
   const roundScore = cleanSolve ? Math.min(BOX_OFFICE, budgetRoom) : 0;
-  const showFooterBar = !showingResult && (!both || canReturnToCurrent);
   useEffect(()=>{
-    const check=()=>{
-      const dock=guessDockRef.current, bar=footerBarRef.current;
-      if(!dock||!bar){ setGuessDocked(false); return; }
-      setGuessDocked(dock.getBoundingClientRect().bottom >= bar.getBoundingClientRect().top - 1);
-    };
-    check();
-    window.addEventListener("scroll",check,{passive:true});
-    window.addEventListener("resize",check);
-    return ()=>{ window.removeEventListener("scroll",check); window.removeEventListener("resize",check); };
-  },[activeIdx,guesses.length,showFooterBar]);
+    if(phase!=="result") { lostLineRef.current=null; freeLineRef.current=null; return; }
+    if(skipped||timedOut) act("gulp");
+    else if(cardLost && !reducedMotion) act("show",{show:"fired"}); // the training tape nobody wants to see
+
+    window.scrollTo({top:0,behavior:"auto"});
+  },[phase]);
+  const flawless = both && !viewOnly && guesses.length===1 && hintsRevealed.length===0 && !peek;
+  const fixTv=()=>{ if(play?.name!=="fix") act("fix",{say:["PLAY",pickLine(SLAPPED_LINES)]}); };
+  useEffect(()=>{
+    if(reducedMotion||mode.timeLimit||viewOnly||phase!=="playing"||both||showHints||showSkipConfirm||brokenDoneRef.current) return;
+    const forced=readJSON("plotmix_force_static",false);
+    if(!forced && cardIdx<1 && !mode.isDaily) return;
+    let wait=forced?1200:9000+Math.random()*16000;
+    const id=setInterval(()=>{
+      wait-=500;
+      if(wait>0||play||document.hidden||(!forced&&Date.now()-lastActivityRef.current<4000)||guessInputRef.current?.hasValue) return;
+      clearInterval(id); brokenDoneRef.current=true; SFX.snow(); setBroken(true); setStaticCount(n=>n+1);
+    },500);
+    return ()=>clearInterval(id);
+  },[phase,both,cardIdx,viewOnly,showHints,showSkipConfirm,!!play]);
+  useEffect(()=>{
+    if(!broken) return;
+    if(phase!=="playing"||both||cardLost){ setBroken(false); return; }
+    const id=setTimeout(fixTv,2600);
+    return ()=>clearTimeout(id);
+  },[broken,phase,both,cardLost]);
+  const machineOut = pastResult ? pastWon : both;
+  const machineEmpty = pastResult ? !pastWon : (cardLost || skipped || (timedOut && !both));
+  const machineSays = viewOnly ? null
+    : both ? ["EJECT", freeLineRef.current ||= pickRandom(flawless?"comboPrize":"comboFree",flawless?FLAWLESS_LINES:FREE_LINES)]
+    : skipped ? ["EJECT","SUIT YOURSELF.","More for me."]
+    : timedOut ? ["STOP","TOO SLOW.","I ate the ending."]
+    : cardLost ? ["STOP", lostLineRef.current ||= pickRandom("comboLost",LOST_LINES)]
+    : usher && !broken ? ["PAUSE","STILL THERE?","I can wait. I'm a television."] : null;
+  // On short phones the scene slides up just enough to keep both tapes above the keys.
+  const sceneLift = showingResult && machineOut ? Math.max(0, (664-crop)-(roomTall-DECK_H))*sceneK : 0;
+  // What the TV says about this tape, and the shelf so far (the Daily is one tape: no shelf).
+  if(phase!=="result") { msgRef.current=null; deckSaysRef.current=null; }
+  else if(!msgRef.current) msgRef.current=getResultMessage(both,hintCount,guesses.length,mode.maxGuesses,skipped,Math.max(0,currentReward),timedOut&&!both,cardLost&&!skipped&&!timedOut);
+  const fired = showingResult && cardLost && !skipped && !timedOut;
+  const shelf = mode.isDaily || deck.length<2 ? null : deck.map((_,i)=> i===cardIdx ? (both&&!skipped?"check":"x") : !results[i] ? null : isRoundSolved(results[i])&&!results[i].skipped ? "check" : "x");
+  const tip = Math.min(roundScore+bonusPts, budgetRoom);
+  const bonus = showingResult && bonusEligible ? {films:card.movies, years:filmYears, answer:whichFirst, capped:roundScore+bonusPts > budgetRoom} : null;
+  const lastTape = isLast||timedOut||cardLost;
+  const deckSays = bonus ? (!whichFirst ? (mode.isDaily ? "Put them back in order. Touch the older movie." : bonus.capped ? "Shelve them in order. Touch the older movie." : `Shelve them for ${money(1)}. Touch the older movie.`)
+      : whichFirst.correct ? (mode.isDaily ? "Correct. That's where it goes." : bonus.capped ? `Correct. Your pay is already the full ${money(STARTING_BUDGET)}.` : `Correct. +${money(1)} for you.`) : "Wrong way round. Nobody will notice.")
+    : fired ? "Hand in your vest." : timedOut&&!both ? "The bell stopped ringing." : skipped ? "Out of sight, out of mind." : lastTape ? "That was the last one." : pickLine(NEXT_LINES);
+  const showFooterBar = !showingResult && (!both || canReturnToCurrent);
 
   const cardStageAnimation = reducedMotion
     ? "none"
@@ -7336,10 +6536,6 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
       if (cardSwapSettleTimerRef.current) {
         clearTimeout(cardSwapSettleTimerRef.current);
       }
-      if (genreTransitionTimerRef.current) {
-        clearTimeout(genreTransitionTimerRef.current);
-      }
-      if (clapperTimerRef.current) clearTimeout(clapperTimerRef.current);
       if (badgeToastTimerRef.current) clearTimeout(badgeToastTimerRef.current);
     };
   }, []);
@@ -7444,382 +6640,145 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   }, [mode, cardIdx, phase, skipped, timedOut, isRewound, rewindIdx]);
 
   return (
-    <div style={{minHeight:"100dvh",position:"relative",paddingLeft:20,paddingRight:20,paddingBottom:24,overflowX:"clip",...CHECKER_BG,color:T.textOnDark}}>
+    <div style={{minHeight:"100dvh",height:Math.max(view.h,Math.round(roomTall*sceneK)),position:"relative",overflow:"clip",...SHOP_BG,color:T.textOnDark}}>
 
 
-      {arcadeOffer?.stage==="ask" && (() => {
-        // Owner 2026-11-07: the plain streak popup was "lame". Now a red cinema marquee with
-        // chasing bulbs, spotlight rays, a slammed-in streak number and a popcorn burst.
-        const bulbs = [];
-        for (let i = 0; i < 11; i++) { bulbs.push({ left:`${(i + 0.5) / 11 * 100}%`, top:0 }); bulbs.push({ left:`${(i + 0.5) / 11 * 100}%`, top:"100%" }); }
-        for (let i = 0; i < 16; i++) { bulbs.push({ left:0, top:`${(i + 0.5) / 16 * 100}%` }); bulbs.push({ left:"100%", top:`${(i + 0.5) / 16 * 100}%` }); }
-        const kernels = Array.from({length:14}, (_, i) => {
-          const ang = (-90 + (i - 6.5) * 13) * Math.PI / 180, dist = 120 + (i % 3) * 40;
-          return { i, dx:Math.round(Math.cos(ang) * dist), dy:Math.round(Math.sin(ang) * dist), rot:(i % 2 ? 1 : -1) * (120 + i * 25), delay:0.55 + (i % 4) * 0.05 };
-        });
-        return (
-        <div role="dialog" aria-label="Popcorn Panic offer" style={{position:"fixed",inset:0,zIndex:600,background:"rgba(8,5,20,0.78)",display:"flex",alignItems:"center",justifyContent:"center",padding:18,overflow:"hidden"}}>
-          {!reducedMotion && <div aria-hidden="true" style={{position:"absolute",left:"50%",top:"50%",width:"190vmax",height:"190vmax",marginLeft:"-95vmax",marginTop:"-95vmax",pointerEvents:"none",
-            background:"repeating-conic-gradient(from 0deg, rgba(255,216,77,0.16) 0deg 10deg, rgba(255,216,77,0) 10deg 24deg)",
-            WebkitMaskImage:"radial-gradient(circle, #000 0%, rgba(0,0,0,0.6) 30%, transparent 62%)",maskImage:"radial-gradient(circle, #000 0%, rgba(0,0,0,0.6) 30%, transparent 62%)",
-            animation:"offerRays 18s linear infinite, fadeIn 0.6s ease both"}}/>}
-          <div style={{position:"relative",width:"100%",maxWidth:340,animation:reducedMotion?"none":"offerDrop 0.6s cubic-bezier(.25,1.5,.5,1) both"}}>
-            <div style={{position:"relative",background:"linear-gradient(180deg,#C8173A 0%,#8E0C25 100%)",border:"4px solid #1C1D21",borderRadius:18,
-              boxShadow:"inset 0 0 0 6px #E9B23A, inset 0 0 0 9px #1C1D21, 0 10px 0 #1C1D21, 0 22px 50px rgba(0,0,0,0.6)",padding:"26px 22px 20px",textAlign:"center"}}>
-              {bulbs.map((b, i) => (
-                <span key={i} aria-hidden="true" style={{position:"absolute",left:b.left,top:b.top,width:11,height:11,margin:"-5.5px 0 0 -5.5px",borderRadius:"50%",border:"1.5px solid #1C1D21",
-                  background:"#FFF6C2",animation:reducedMotion?"none":`${i % 2 ? "offerBulbA" : "offerBulbB"} 0.4s steps(1) infinite`}}/>
-              ))}
-              <div style={{position:"relative",height:118,margin:"-62px auto 2px",display:"flex",justifyContent:"center"}}>
-                {!reducedMotion && kernels.map((k) => (
-                  <span key={k.i} aria-hidden="true" style={{position:"absolute",left:"50%",top:"45%",width:30,height:30,marginLeft:-15,marginTop:-15,pointerEvents:"none",
-                    "--dx":`${k.dx}px`,"--dy":`${k.dy}px`,"--rot":`${k.rot}deg`,animation:`offerKernel 1.3s cubic-bezier(.2,.8,.4,1) ${k.delay}s both`}}>
-                    <ArcadeItemArt kind="popcorn" variant={k.i % 12}/>
-                  </span>
-                ))}
-                <div style={{animation:reducedMotion?"none":"offerBucket 0.7s cubic-bezier(.3,1.6,.5,1) 0.25s both, offerWobble 2.2s ease-in-out 1.2s infinite",transformOrigin:"50% 90%"}}>
-                  <PopcornPanicLogo height={118}/>
-                </div>
-              </div>
-              <div style={{...YELLOW_STICKER_TEXT,fontSize:11,letterSpacing:"0.14em",textTransform:"uppercase",whiteSpace:"nowrap",opacity:0.95}}>★ Now showing ★</div>
-              <div role="heading" aria-level={2} aria-label={`You've solved ${runStreak} PlotMixes in a row!`} style={{display:"flex",alignItems:"baseline",justifyContent:"center",gap:8,margin:"2px 0 0"}}>
-                <span style={{...YELLOW_STICKER_TEXT,fontSize:64,lineHeight:1,WebkitTextStroke:"2.5px #1C1D21",
-                  textShadow:"0 6px 0 #1C1D21, 3px 3px 0 #1C1D21, -3px -3px 0 #1C1D21, 3px -3px 0 #1C1D21, -3px 3px 0 #1C1D21",
-                  animation:reducedMotion?"none":"offerSlam 0.55s cubic-bezier(.3,1.7,.5,1) 0.5s both"}}>{runStreak}</span>
-                <span style={{...WHITE_STICKER_TEXT,fontSize:26,lineHeight:1,WebkitTextStroke:"1.5px #1C1D21",textShadow:"0 4px 0 #1C1D21",textTransform:"uppercase",
-                  animation:reducedMotion?"none":"offerRise 0.45s cubic-bezier(.3,1.5,.5,1) 0.75s both"}}>in a row!</span>
-              </div>
-              <div style={{...WHITE_STICKER_TEXT,fontSize:13,textTransform:"uppercase",lineHeight:1.35,margin:"10px 0 14px",animation:reducedMotion?"none":"offerRise 0.45s ease 0.85s both"}}>You've earned a round of Popcorn Panic!</div>
-            {arcadeOffer.badges?.length>0 && (
-              <div style={{display:"flex",flexDirection:"column",gap:6,margin:"0 0 16px"}}>
-                {arcadeOffer.badges.map((b)=>(
-                  <div key={b.id} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,padding:"7px 10px",position:"relative",overflow:"hidden",background:"#FFD84D",border:"2px solid #1C1D21",borderRadius:10,boxShadow:"0 3px 0 #1C1D21",animation:reducedMotion?"none":"offerRise 0.45s cubic-bezier(.3,1.5,.5,1) 1.05s both"}}>
-                    {!reducedMotion && <span aria-hidden="true" style={{position:"absolute",top:0,bottom:0,left:0,width:"40%",background:"linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.85) 50%, rgba(255,255,255,0) 100%)",animation:"offerShine 2.4s ease-in-out 1.5s infinite"}}/>}
-                    <span style={{fontSize:16}}>{b.emoji}</span>
-                    <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:10.5,color:"#1C1D21",textTransform:"uppercase"}}>Badge unlocked: {b.name}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <button onClick={()=>setArcadeOffer({stage:"playing"})} style={{...BTN.primary,width:"100%",padding:"13px 0",marginBottom:10,animation:reducedMotion?"none":"offerRise 0.45s cubic-bezier(.3,1.5,.5,1) 1.2s both, offerGlow 1.4s ease-in-out 1.7s infinite"}}>
-              <span style={{...WHITE_STICKER_TEXT,fontSize:13,textTransform:"uppercase",lineHeight:1.35}}>🍿 Play Popcorn Panic<br/><span style={{fontSize:10.5}}>to win hidden prizes</span></span>
-            </button>
-            <button onClick={()=>{ setArcadeOffer(null); handleResultNext(); }} style={{...BTN.cyan,width:"100%",padding:"12px 0",animation:reducedMotion?"none":"offerRise 0.45s cubic-bezier(.3,1.5,.5,1) 1.3s both"}}>
-              <span style={{...WHITE_STICKER_TEXT,fontSize:12,textTransform:"uppercase"}}>Continue to the next PlotMix</span>
-            </button>
-              <div style={{fontFamily:"'Outfit',sans-serif",fontSize:12,color:"#FFE9A8",opacity:0.9,marginTop:10}}>Not now? Your round is saved: find Popcorn Panic under Speed Run on the menu.</div>
+      {arcadeOffer?.stage==="ask" && (
+        <div role="dialog" aria-label="Popcorn Panic offer" style={{position:"fixed",inset:0,zIndex:600,background:"rgba(2,4,8,0.78)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+          <div style={{width:"100%",maxWidth:340,background:"radial-gradient(ellipse at 50% 38%,#0F5BE0,#003CAE)",border:"12px solid #0B0B0D",borderRadius:22,boxShadow:"0 0 0 2px #2C2A2E, 0 20px 50px #000",padding:"20px 18px",textAlign:"center",fontFamily:VT,color:"#F4F6FF",animation:reducedMotion?"none":"boxFlip 0.36s steps(5) both"}}>
+            <div style={{fontSize:21,lineHeight:1,opacity:0.9}}>PLEASE NOTE</div>
+            <div role="heading" aria-level={2} aria-label={`You've saved ${runStreak} tapes in a row!`} style={{fontSize:46,lineHeight:0.95,margin:"8px 0 8px"}}>YOU'RE ON BREAK.</div>
+            <div aria-hidden="true" style={{display:"flex",justifyContent:"center",gap:8,margin:"0 0 10px"}}>{[0,1,2,3,4].map(i=><span key={i} style={{width:25,height:25,borderRadius:"50%",border:"2px solid #F4F6FF",boxSizing:"border-box",background:"radial-gradient(circle,#F4F6FF 52%,transparent 56%)"}}/>)}</div>
+            <div style={{fontSize:23,lineHeight:1.05}}>{runStreak} tapes in a row. Go get some popcorn. The machine is making a noise, but it's probably fine.</div>
+            {arcadeOffer.badges?.map((b)=><div key={b.id} style={{marginTop:10,fontSize:21,lineHeight:1,color:"#FFE98A"}}>New pin: {b.name}</div>)}
+            <div style={{display:"flex",flexDirection:"column",gap:12,margin:"18px 0 12px",fontFamily:FONT_FIGMA_STICKER}}>
+              <button onClick={()=>setArcadeOffer({stage:"playing"})} style={{...key("red"),minHeight:54,fontSize:13,lineHeight:1.25,padding:"6px 8px"}}>Go to the snack counter<span style={{display:"block",fontFamily:VT,fontSize:18,lineHeight:1,textTransform:"none"}}>Play Popcorn Panic for prizes</span></button>
+              <button onClick={()=>{ setArcadeOffer(null); handleResultNext(); }} style={{...key("cream"),height:48,fontSize:12}}>Keep working</button>
             </div>
+            <div style={{fontSize:18,lineHeight:1.05,opacity:0.9}}>Not hungry? Your break is saved. Popcorn Panic is on the menu.</div>
           </div>
         </div>
-        );
-      })()}
+      )}
       {arcadeOffer?.stage==="playing" && (
         <div style={{position:"fixed",inset:0,zIndex:650,overflowY:"auto"}}>
           <ArcadeScreen embedded reducedMotion={reducedMotion} onBack={()=>{ setArcadeOffer(null); handleResultNext(); }}/>
         </div>
       )}
 
-      {/* Load the win and hint clips early so they play smoothly the first time */}
-      {!reducedMotion && (
-        <div aria-hidden="true" style={{display:"none"}}>
-          {[...STICKER_ASSETS.winAnimations.map((a)=>a.src), STICKER_ASSETS.hintAnimation.src].map((src)=>(
-            <video key={src} src={src} preload="auto" muted playsInline/>
-          ))}
-        </div>
-      )}
-
-      {mode.timeLimit>0&&<PopcornMeter width={98} streak={runStreak} popKey={popKey} reducedMotion={reducedMotion}/>}
-      {clapper && <ClapperTake key={clapper.key} take={clapper.take} note={clapper.note} reducedMotion={reducedMotion}/>}
       {badgeToast && <BadgeToast key={badgeToast.map(b=>b.id).join("|")} badges={badgeToast} onDone={()=>setBadgeToast(null)}/>}
-      {countingDown && <FilmLeaderCountdown reducedMotion={reducedMotion} onDone={()=>setCountingDown(false)}/>}
-      {/* Curtains open every time a game starts or is resumed (owner request 2026-10-26); the
-          Daily adds its trailer line. */}
-      {/* The player's chosen curtains (holidays don't change them; owner decision 2026-10-26). */}
-      <CurtainReveal line={dailyLine} reducedMotion={reducedMotion}/>
-      {showingResult && !both && !skipped && !reducedMotion && <FilmBurn/>}
+      {/* A game starts with the set switching on (owner direction 2026-12-30: a real shop, a real TV).
+          The curtains the player has won now open on the end screen only. */}
+      {usher && <span role="status" aria-label="Usher" className="sr-only">Still there?</span>}
+      {boo && <span role="status" aria-label="Boo" className="sr-only">BOO!</span>}
 
-      {/* Card change (owner request 2026-10-25): a quick old film-leader countdown,
-          "5, 4, blip!", then the next card. About 1.3 seconds, and it never blocks typing. */}
-      {genreTransition?.kind === "leader" && <LeaderBlip key={`leader-${genreTransition.nonce}`}/>}
-      {genreTransition?.kind === "reel" && <FilmReelChange key={`reel-${genreTransition.nonce}`}/>}
-      {genreTransition?.kind === "iris" && <IrisWipe key={`iris-${genreTransition.nonce}`}/>}
-      {genreTransition?.kind === "clapper" && <ClapperSlam key={`slam-${genreTransition.nonce}`} scene={genreTransition.scene}/>}
-      {audience && <AudienceReaction key={audience.key} mood={audience.mood}/>}
-      {usher && <Usher key={usher.key}/>}
-      {boo && <TomatoBoo key={boo.key}/>}
-
-      {/*  AUTO POPUP when round ends (never while rewinding/view-only)  */}
+      {play?.name==="show"&&play.show==="punch"&&<TimeCard sfx={COMBO_SFX} shift={shiftNo}/>}
+      {backOfBox&&showingResult&&<BackOfBox title={card.mashedTitle||card.movies.join(" + ")} text={card.connection} reducedMotion={reducedMotion} onClose={()=>setBackOfBox(false)}/>}
+      {/* The tape is finished: the machine's keys now read "back of the box" and "next tape". */}
       {showingResult&&(
-        <RoundResultPopup
-          card={card}
-          found={effectiveFound}
-          guessCount={guesses.length}
-          hintCount={hintCount}
-          maxGuesses={mode.maxGuesses}
-          roundScore={Math.min(roundScore+bonusPts, budgetRoom)}
-          budgetLeft={Math.max(0,currentReward)}
-          isDaily={mode.isDaily}
-          bonus={bonusEligible ? {films:card.movies, years:filmYears, answer:whichFirst, capped:roundScore+bonusPts > budgetRoom} : null}
-          onBonus={handleBonus}
-          cardIdx={cardIdx}
-          totalCards={deck.length}
-          results={results}
-          isLast={isLast||timedOut||cardLost}
-          skipped={skipped}
-          timedOut={timedOut}
-          outOfPoints={rewardSpent}
-          showSticker={showWinAnimation && both}
-          stickerSrc={winAnimationSrc}
-          stickerDurationMs={winAnimationDurationMs}
-          onStickerEnded={() => setWinAnimationEnded(true)}
-          reducedMotion={reducedMotion}
-          transitionFamily={transitionFamily}
-          onNext={handleResultNext}
-          onMenu={()=>{clearSession(mode.id);onQuit();}}
-        />
+        <div onPointerDown={()=>{ if(play?.name==="show") skipShow(); }} style={{position:"fixed",bottom:0,left:0,right:0,zIndex:300,paddingBottom:"env(safe-area-inset-bottom, 0px)",background:"#0A0A0C"}}>
+          <NightDeck key={cardIdx} art={both&&card.connection?(lastTape?"h":"f"):(lastTape?"i":"g")} message={deckSaysRef.current=whichFirst||!deckSaysRef.current?deckSays:deckSaysRef.current} status={whichFirst?"Bonus result":null} reducedMotion={reducedMotion}
+            keys={{box:{label:"Back of the box",onClick:()=>{ SFX.page(); setBackOfBox(true); }},next:{label:lastTape?"Clock out":"Next tape",onClick:()=>{ setBackOfBox(false); handleResultNext(); }}}}/>
+        </div>
       )}
 
       {/* Persistent exit X — fixed above every popup/modal, matches every Figma reference screen */}
       {/* 44x44 tap area (recommended minimum) around the same 33x35 icon, at the same spot */}
       <button onClick={()=>{clearSession(mode.id);onQuit();}} aria-label="Exit to menu"
-        style={{position:"absolute",...(mode.timeLimit>0?{top:7.5,left:3.5}:{top:1.5,left:7.5}),zIndex:400,width:44,height:44,background:"transparent",border:"none",padding:0,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
-        <img src="/design-reference/Exit.svg" alt="" aria-hidden="true" draggable="false"
-          style={{display:"block",width:33,height:35,pointerEvents:"none",userSelect:"none"}}/>
+        style={{position:"absolute",top:px(8),left:`calc(50% - ${px(193)})`,zIndex:400,...key("dark"),visibility:showHints&&!both&&!viewOnly?"hidden":"visible",width:44,height:44,display:"flex",alignItems:"center",justifyContent:"center"}}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2 2 14" stroke="currentColor" strokeWidth="3.600"/></svg>
       </button>
 
 
 
       {/* Are-you-sure skip confirmation */}
       {showSkipConfirm&&(
-        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",zIndex:390,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}
-          onClick={e=>e.target===e.currentTarget&&setShowSkipConfirm(false)}>
-          <div style={{position:"relative",width:"100%",maxWidth:358,aspectRatio:"358 / 184"}}>
-            <div style={{position:"absolute",left:0,right:0,bottom:"calc(100% + 10px)",display:"flex",justifyContent:"center",pointerEvents:"none"}}>
-              <div style={{...YELLOW_STICKER_TEXT,fontSize:12,lineHeight:1.3,textTransform:"uppercase",textAlign:"center",background:"#1C1D21",border:"2px solid #F3F4FF",borderRadius:10,boxShadow:"0 3px 0 #000",padding:"8px 12px"}}>
-                Walk out of the theatre? No refunds.
-              </div>
-            </div>
-            <img src="/design-reference/Skip%20modal.svg" alt="" aria-hidden="true" draggable="false"
-              style={{position:"absolute",inset:0,width:"100%",height:"100%",display:"block",pointerEvents:"none",userSelect:"none"}}/>
-            <button onClick={()=>{setShowSkipConfirm(false);SFX.skip();handleSkip();}} aria-label="Skip It"
-              style={{position:"absolute",left:`${20.5/358*100}%`,top:`${104/184*100}%`,width:`${124/358*100}%`,height:`${54/184*100}%`,background:"transparent",border:"none",padding:0,cursor:"pointer"}}/>
-            <button onClick={()=>setShowSkipConfirm(false)} aria-label="Keep Trying"
-              style={{position:"absolute",left:`${154.5/358*100}%`,top:`${104/184*100}%`,width:`${183/358*100}%`,height:`${54/184*100}%`,background:"transparent",border:"none",padding:0,cursor:"pointer"}}/>
-          </div>
-        </div>
+        <ComboAsk title="GIVE UP THIS TAPE?" text="It goes in the Lost & Found. Nobody ever checks the Lost & Found." yes="Skip It" no="Keep Trying"
+          onYes={()=>{setShowSkipConfirm(false);SFX.skip();handleSkip();}} onNo={()=>setShowSkipConfirm(false)}/>
       )}
 
       {!hideGameplayForResult&&(
-      <div style={{maxWidth:402,margin:"0 auto",animation:cameraShakeLayerAnimation}}>
-
-        {/* HEADER — stat row only; the X exit button floats fixed above (see below) */}
-        {/* Big art, no bubbles (owner request 2026-11-04): scene clapper left, budget bag right. */}
-        {mode.timeLimit>0 ? (
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:16,padding:"112px 4px 66px"}}>
-          <SceneClapper scene={cardIdx+1} total={deck.length}/>
-          <div aria-label="Studio budget" style={{display:"flex",alignItems:"center",gap:8}}>
-            <img src="/stickers/budget-bag.webp" alt="" aria-hidden="true" draggable="false"
-              style={{display:"block",width:74,height:"auto",userSelect:"none",filter:"drop-shadow(0 3px 0 rgba(0,0,0,0.35))"}}/>
-            <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
-              <RollingPoints value={liveCardPts} reducedMotion={reducedMotion} style={{...YELLOW_STICKER_TEXT,fontSize:30,lineHeight:1}}/>
-              <span aria-hidden="true" style={{...WHITE_STICKER_TEXT,fontSize:12,lineHeight:1,letterSpacing:1.5}}>BUDGET</span>
-            </div>
-          </div>
+      <div onPointerDown={(e)=>{ if((play?.name==="eat"||play?.name==="show") && !e.target.closest("button,input")) skipShow(); }}
+        style={{position:"relative",transform:sceneLift?`translateY(${-sceneLift}px)`:"none",transition:reducedMotion||!sceneLift?"none":"transform 0.8s steps(9)"}}>
+        {/* The shop, the machine and its screen sit behind; the tiles and typing box lie on the counter. */}
+        <div style={{position:"absolute",left:0,right:0,top:crop?`calc(${px(crop)} * -1)`:0,overflow:"clip"}}>
+          <ComboStage play={play} sfx={COMBO_SFX} reducedMotion={reducedMotion}
+            onDone={(q)=>{ if(q?.name==="fix") setBroken(false); setPlay(cur=>!cur||!q||cur.id!==q.id?cur:q.name==="show"&&q.show!=="fired"?{id:++playIdRef.current,name:q.next||"burp"}:null); }}
+            rest={machineOut?"out":machineEmpty?"empty":"idle"} guts={wrongGuessCount} movies={card.movies} say={showingResult?null:machineSays}
+            prize={flawless} broken={broken} onFix={fixTv} top={broken?"HELP. SNOW.":"PLAY"}
+            overlay={countingDown?<FilmLeaderCountdown reducedMotion={reducedMotion} onDone={()=>setCountingDown(false)}/>:null}
+            clock={mode.timeLimit>0?`${Math.floor(timeLeft/60)}:${String(timeLeft%60).padStart(2,"0")}`:shopClock(mode.isDaily?0:activeIdx)}
+            clockLabel={mode.timeLimit>0?"Time left":undefined} clockAlarm={mode.timeLimit>0&&timeLeft<=10&&timeLeft>0}
+            neon={neon} vcr={flawless&&machineOut?null:<VcrClock/>} dawn={mode.isDaily||mode.timeLimit?0:Math.max(0,(activeIdx-4)/5)}
+            toys={<Toys step={Math.floor(activeIdx/2)+staticCount} cropped={crop>60} prize={flawless&&machineOut} tapesOut={machineOut&&crop>60} fighting={broken} reducedMotion={reducedMotion} hide={play?.name==="show"&&play.show==="ad"}/>}
+            picks={bonus&&!(play?.name==="spit")?<ShelveIt bonus={bonus} onPick={handleBonus}/>:null}
+            result={showingResult?<ResultScreen title={both?(card.mashedTitle||card.movies.join(" + ")):null} headline={msgRef.current.headline} sub={msgRef.current.sub} big={fired} dots={shelf}
+              rows={[...(tip>0?[{a:"Tip",b:`+${money(tip)}`,label:"Tip",strong:true}]:[]),{a:fired?"Final pay":"Your pay",b:money(both?Math.min(STARTING_BUDGET,currentReward+tip):Math.max(0,currentReward)),label:"Pay so far"}]}/>:null}
+            status={<ComboStatus tape={cardIdx+1} total={deck.length} streak={runStreak} budget={<RollingPoints value={liveCardPts} reducedMotion={reducedMotion}/>}/>}>
+            <ComboPlot text={card.mashedPlot}/>
+          </ComboStage>
         </div>
-        ) : (
-          /* Regular runs: positions placed by the owner in the HUD layout lab (2026-11-04),
-             in px on a 402px screen; the HUD box starts 20px in, so x is offset by 20 and
-             spread as a % of its 362px width. The plot card starts 237px down. */
-          <div style={{position:"relative",height:237,zIndex:2}}>
-            {(()=>{ const at=(x,y)=>({position:"absolute",left:`${(x-20)/362*100}%`,top:y}); return (<>
-              <div style={at(63,35)}><SceneClapper scene={cardIdx+1} total={deck.length}/></div>
-              <img src="/stickers/budget-bag.webp" alt="" aria-hidden="true" draggable="false"
-                style={{...at(176,56),display:"block",width:93,height:"auto",userSelect:"none",filter:"drop-shadow(0 3px 0 rgba(0,0,0,0.35))"}}/>
-              <div aria-label="Studio budget" style={{...at(270,77),width:102,display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
-                <RollingPoints value={liveCardPts} reducedMotion={reducedMotion} style={{...YELLOW_STICKER_TEXT,fontSize:30,lineHeight:1}}/>
-              <span aria-hidden="true" style={{...WHITE_STICKER_TEXT,fontSize:12,lineHeight:1,letterSpacing:1.5}}>BUDGET</span>
-              </div>
-              <div style={at(45,151)}><PopcornMeter inline width={104} streak={runStreak} popKey={popKey} reducedMotion={reducedMotion}/></div>
-              <span style={{...at(146,197),...WHITE_STICKER_TEXT,fontSize:17,lineHeight:1,whiteSpace:"nowrap"}}>{runStreak} in a row</span>
-            </>); })()}
-          </div>
-        )}
+      <div style={{maxWidth:402,height:px(roomTall),margin:"0 auto",position:"relative",pointerEvents:"none"}}>
+        <div style={{...(both&&!viewOnly?{opacity:0,transition:reducedMotion?"none":"opacity 0.25s steps(3) 0.95s"}:{}),...(showingResult?{visibility:"hidden"}:{})}}>
+        {viewOnly&&(()=>{
+          const st=pickRandom("viewOnly", MSG_BANKS.viewOnly);
+          return (
+            <div style={{position:"absolute",left:px(40),right:px(40),top:px(438-crop),background:"#EFE27A",color:"#17131C",padding:"9px 14px",textAlign:"center",transform:"rotate(-1.5deg)",boxShadow:"0 6px 12px rgba(0,0,0,0.5)",fontFamily:VT}}>
+              <div style={{fontSize:25,lineHeight:1,textTransform:"uppercase"}}>{pastSkipped ? "Skipped — View Only" : st.headline}</div>
+              {!pastSkipped&&<div style={{fontSize:19,lineHeight:1,marginTop:3}}>View Only</div>}
+            </div>
+          );
+        })()}
 
-        {/* PLAYING — structure matches Figma exactly: plot card, bare hangman tiles,
-            guess input, then a fixed bottom button bar. Nothing else. */}
-        <div style={{display:"flex",flexDirection:"column",gap:28,animation:cardStageAnimation,paddingBottom:showFooterBar?104:24,transformOrigin:"50% 60%"}}>
 
-              {/*  PLOT CARD  */}
-              <div style={{background:"#fff",borderRadius:22,padding:"26px 20px 22px",boxSizing:"border-box",position:"relative",border:`2px solid ${T.border}`,boxShadow:T.shadow,marginTop:0}}>
-                {/* Speed Run: a big countdown clock where the difficulty badge used to be (owner request 2026-11-04). */}
-                {mode.timeLimit>0&&(
-                  /* Stopwatch at (128,240) and countdown at (188,250) on the 402px screen, per the owner's
-                     layout (2026-11-05); the card starts at x=20, y=281 and is 362px wide. */
-                  <div aria-label="Time left" style={{position:"absolute",top:0,left:0,right:0,height:0,
-                    animation:!reducedMotion&&timeLeft<=10&&timeLeft>0?"ptsShake 0.5s ease infinite":"none","--amp":"2px"}}>
-                    <div style={{position:"absolute",left:`${(128-20)/362*100}%`,top:240-281}}><IconStopwatch size={54}/></div>
-                    <span style={{position:"absolute",left:`${(188-20)/362*100}%`,top:250-281,...YELLOW_STICKER_TEXT,fontSize:30,lineHeight:1,whiteSpace:"nowrap",color:timeLeft<=10?"#FF5A5A":"#FFFFFF"}}>
-                      {`${Math.floor(timeLeft/60)}:${String(timeLeft%60).padStart(2,"0")}`}
-                    </span>
-                  </div>
-                )}
-                <p style={{margin:0,fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:"clamp(16px, 5.3vw, 22px)",lineHeight:1.42,color:"#1C1D21"}}>
-                  {card.mashedPlot}
-                </p>
-                {viewOnly&&(()=>{
-                  // Skipped cards get their own flavor text so it's clear this is
-                  // "you gave up on this one," not "you already spent it down."
-                  const st=pickRandom("viewOnly", MSG_BANKS.viewOnly);
-                  return (
-                    <div style={{marginTop:18,background:T.gold,border:`2px solid ${T.border}`,borderRadius:9,boxShadow:T.shadowSm,padding:"10px 14px",textAlign:"center",transform:"rotate(-1.5deg)"}}>
-                      <div style={{fontFamily:FONT_FIGMA_STICKER,fontSize:12,color:T.textPrimary,textTransform:"uppercase"}}>{pastSkipped ? "Skipped — View Only" : st.headline}</div>
-                      {!pastSkipped&&(
-                        <div style={{fontFamily:FONT_FIGMA_STICKER,fontSize:11,fontWeight:700,color:T.textPrimary,opacity:0.75,marginTop:3,textTransform:"uppercase",letterSpacing:"0.08em"}}>View Only</div>
-                      )}
-                    </div>
-                  );
-                })()}
+              {/* The title: letters cut from label stock, lying on the counter. */}
+              <div ref={hangmanRef} role="group" aria-label="Title letters" style={{position:"absolute",left:px(16),right:px(14),top:px(tilesTop-crop),height:px(tilesRoom),display:"flex",alignItems:tight?"flex-end":"flex-start",...(tight&&mouthBusy&&!both?{opacity:0,transition:"opacity 0.1s steps(1)"}:{})}}>
+                <HangmanTitle card={card} found={pastWon?[true,true]:effectiveFound} guesses={guesses} reducedMotion={reducedMotion} peek={peek}
+                  roomW={Math.min(402,view.w)-34*sceneK} roomH={tilesRoom*sceneK}/>
               </div>
 
-              {/*  HANGMAN TILES — bare on the purple background, no card wrapper  */}
-              <div ref={hangmanRef} role="group" aria-label="Title letters">
-                <HangmanTitle card={card} found={pastWon?[true,true]:effectiveFound} guesses={guesses} reducedMotion={reducedMotion} peek={peek}/>
-              </div>
-
-              {/*  GUESS INPUT — stays in place when it fits; on short screens (small phones,
-                  landscape, keyboard open) it stays pinned just above the bottom button bar
-                  instead of hiding behind it. 94/402 is the bar's height-to-width ratio.  */}
-              <div ref={guessDockRef} style={{position:"sticky",zIndex:50,
-                bottom:showFooterBar?"calc(min(100vw, 402px) * 94 / 402 + env(safe-area-inset-bottom, 0px))":"0px",
-                // Padding cancelled by negative margins: same layout as before, room for a backdrop.
-                margin:"-8px -20px",padding:"8px 20px",
-                ...(guessDocked?{...CHECKER_BG,boxShadow:"0 -6px 12px rgba(0,0,0,0.22)"}:{})}}>
-                {/* No sound button during play: it lives on the main menu only (owner request 2026-11-04). */}
-                <GuessInput ref={guessInputRef} onSubmit={handleGuess} disabled={both||cardLost||viewOnly||countingDown} allowSingleLetterY={allowSingleLetterY}/>
-              </div>
-
-
-              {/*  GUESSED-SO-FAR CHIPS — not in the Figma mockup, but the game is unplayable
-                  without feedback on what you already tried and what it matched.  */}
+              {/* Guesses so far, newest first: without these the player can't tell what was already tried. */}
               {guesses.length>0&&(
-                <div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:-8}}>
+                <div style={{position:"absolute",left:px(14),right:px(14),top:px(tilesEnd-crop+3),height:px(26),display:"flex",gap:6,overflowX:"auto",scrollbarWidth:"none",pointerEvents:"auto"}}>
                   {guesses.map((g,i)=>{
-                    const state = guessStates[i] || "miss";
-                    const chipStyle = state === "match"
-                      ? {background:"#1CB5AD", color:"#FFFFFF", icon:<IconCheck size={10}/>} 
-                      : {background:"#E46868", color:"#FFFFFF", icon:<IconXMark size={10}/>};
+                    const ok=guessStates[i]==="match";
                     return (
-                      <span key={i} style={{display:"inline-flex",alignItems:"center",gap:5,
-                        background:chipStyle.background,border:`2px solid ${T.border}`,
-                        borderRadius:8,padding:"6px 11px",
-                        fontFamily:FONT_FIGMA_STICKER,fontSize:11,
-                        color:chipStyle.color,textShadow:T.textShadowSticker,textTransform:"uppercase",maxWidth:"100%",overflowWrap:"anywhere",boxShadow:"0 2px 0 #1C1D21"}}>
-                        {chipStyle.icon}{g}
+                      <span key={i} style={{order:-i,flex:"none",display:"inline-flex",alignItems:"center",gap:6,padding:"0 9px",borderRadius:3,background:ok?"#0B6259":"#7E121D",border:"1px solid #08080A",boxShadow:"0 2px 5px rgba(0,0,0,0.5)",fontFamily:VT,fontSize:px(18),lineHeight:1,color:"#F6EFE0",textTransform:"uppercase",whiteSpace:"nowrap"}}>
+                        {ok?<IconCheck size={9}/>:<IconXMark size={9}/>}{g}
                       </span>
                     );
                   })}
                 </div>
               )}
-
-              {/*  HINTS MODAL  */}
-              {showHints&&!both&&!viewOnly&&(
-                <HintsModal card={card} hintsRevealed={hintsRevealed} 
-                  powerups={powerupsAllowed ? loadPowerups() : null} peekUsed={peek} freeHints={freeHints}
-                  onFreeHint={handleFreeHint} onPeek={handlePeek}
-                  onReveal={handleRevealHint} pointsLeft={currentReward} onClose={()=>setShowHints(false)} hintAnimationSrc={STICKER_ASSETS.hintAnimation}
-                  reducedMotion={reducedMotion} transitionFamily={transitionFamily}/>
-              )}
-
         </div>
-
-        {/*  FIXED BOTTOM BUTTON BAR — hints / guess / skip  */}
-        {showFooterBar&&(
-          <div ref={footerBarRef} style={{position:"fixed",bottom:0,left:0,right:0,display:"flex",alignItems:"flex-end",justifyContent:"center",zIndex:60,boxSizing:"border-box",padding:"0 env(safe-area-inset-left) max(env(safe-area-inset-bottom), 0px) env(safe-area-inset-right)",background:"#9381FE",borderTop:`1px solid ${T.border}`}}>
-            <div style={{position:"relative",width:"100%",maxWidth:402,aspectRatio:"402 / 94"}}>
-              <img src={footerBackgroundSrc} alt="" aria-hidden="true" draggable="false"
-                style={{position:"absolute",inset:0,width:"100%",height:"100%",display:"block",pointerEvents:"none",userSelect:"none"}}/>
-
-              {!skipEnabled && !canReturnToCurrent && (
-                <div
-                  aria-hidden="true"
-                  style={{
-                    position:"absolute",
-                    left:footerX(skipButtonLeft - 2),
-                    top:footerY(12),
-                    width:footerX(72),
-                    height:footerY(74),
-                    background:"#8f7bfd",
-                    borderRadius:12,
-                    boxShadow:"inset 0 0 0 1px rgba(0,0,0,0.14)",
-                    pointerEvents:"none",
-                  }}
-                />
-              )}
-
-              {showRewindButton&&(
-                <button aria-label="Rewind to previous card" onClick={()=>canRewind&&goToCard(activeIdx-1)}
-                  disabled={!canRewind||showSkipConfirm||showHints}
-                  style={{position:"absolute",left:footerX(15),top:footerY(16),width:footerX(84),height:footerY(66),background:"transparent",border:"none",padding:0,cursor:canRewind?"pointer":"not-allowed"}}/>
-              )}
-
-              <button aria-label={viewOnly?"Hints unavailable in view-only":"Open hints"} onClick={()=>{ if(viewOnly) return; SFX.page(); setShowHints(true); }} disabled={viewOnly}
-                style={{position:"absolute",left:footerX(hintButtonLeft),top:footerY(16),width:footerX(65),height:footerY(66),background:"transparent",border:"none",padding:0,cursor:viewOnly?"not-allowed":"pointer"}}/>
-
-              <button aria-label="Submit guess" onClick={()=>guessInputRef.current?.submit()} disabled={cardLost||both||viewOnly}
-                style={{position:"absolute",left:footerX(guessButtonLeft),top:footerY(18),width:footerX(guessButtonWidth),height:footerY(64),background:"transparent",border:"none",padding:0,cursor:(cardLost||both||viewOnly)?"not-allowed":"pointer"}}/>
-
-              {cardLost&&(
-                <div aria-hidden="true"
-                  style={{position:"absolute",left:footerX(guessButtonLeft+1),top:footerY(19),width:footerX(guessButtonWidth-2),height:footerY(60),background:"rgba(0,0,0,0.2)",borderRadius:9}}/>
-              )}
-
-              {(skipEnabled || canReturnToCurrent) && (
-                <>
-                  <button aria-label={canReturnToCurrent?"Return to current card":"Skip card"}
-                    onClick={handleFooterRightAction}
-                    disabled={!canReturnToCurrent&&!canOpenSkipConfirm}
-                    style={{position:"absolute",left:footerX(skipButtonLeft),top:footerY(16),width:footerX(65),height:footerY(66),background:"transparent",border:"none",padding:0,cursor:(!canReturnToCurrent&&!canOpenSkipConfirm)?"not-allowed":"pointer"}}/>
-
-                  {canReturnToCurrent && (
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        position:"absolute",
-                        left:footerX(skipButtonLeft),
-                        top:footerY(16),
-                        width:footerX(65),
-                        height:footerY(66),
-                        pointerEvents:"none",
-                      }}
-                    >
-                      <img
-                        src="/design-reference/next%20button.svg"
-                        alt=""
-                        draggable="false"
-                        style={{
-                          display:"block",
-                          width:"100%",
-                          height:"100%",
-                          userSelect:"none",
-                        }}
-                      />
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        )}
       </div>
+      </div>
+      )}
+      {/*  HINTS MODAL  */}
+      {showHints&&!both&&!viewOnly&&(
+        <HintsModal card={card} hintsRevealed={hintsRevealed} 
+          powerups={powerupsAllowed ? loadPowerups() : null} peekUsed={peek} freeHints={freeHints}
+          onFreeHint={handleFreeHint} onPeek={handlePeek}
+          onReveal={handleRevealHint} pointsLeft={currentReward} onClose={()=>setShowHints(false)} hintAnimationSrc={STICKER_ASSETS.hintAnimation}
+          reducedMotion={reducedMotion} transitionFamily={transitionFamily}/>
+      )}
+
+      {/* The deck: typing window and keys, fixed under the player's thumbs. */}
+      {showFooterBar&&(
+        <div ref={footerBarRef} onKeyDownCapture={(e)=>{ if(play?.name==="show"&&e.key.length===1) skipShow(); }} style={{position:"fixed",bottom:0,left:0,right:0,zIndex:60,paddingBottom:"env(safe-area-inset-bottom, 0px)",background:"#0A0A0C",transform:kb?`translateY(${-kb}px)`:"none"}}>
+          <ComboDeck keys={{
+            rewind:showRewindButton?{label:"Rewind to previous card",onClick:()=>canRewind&&goToCard(activeIdx-1),disabled:!canRewind||showSkipConfirm||showHints}:null,
+            hints:{label:viewOnly?"Hints unavailable in view-only":"Open hints",onClick:()=>{ if(viewOnly) return; SFX.page(); setShowHints(true); },disabled:viewOnly},
+            guess:{label:"Submit guess",onClick:()=>guessInputRef.current?.submit(),disabled:cardLost||both||viewOnly},
+            right:skipEnabled||canReturnToCurrent?{label:canReturnToCurrent?"Return to current card":"Skip card",onClick:handleFooterRightAction,disabled:!canReturnToCurrent&&!canOpenSkipConfirm,back:canReturnToCurrent}:null}}>
+            <GuessInput ref={guessInputRef} onSubmit={handleGuess} disabled={both||cardLost||viewOnly||countingDown} allowSingleLetterY={allowSingleLetterY}/>
+          </ComboDeck>
+        </div>
       )}
     </div>
   );
 }
 
-
-
-
-function EndScreen({mode,results,totalScore,dailyReplay=false,perfectRun=false,goldWon=false,onMenu,onPlayAgain,reducedMotion=false}) {
+function EndScreen({mode,results,totalScore,dailyReplay=false,perfectRun=false,goldWon=false,toyWon=false,pay=0,fired=false,onMenu,onPlayAgain,reducedMotion=false}) {
   const [copied,setCopied]=useState(false);
   const correct=results.filter(r=>isRoundSolved(r)).length;
   const skippedCount=results.filter(r=>r.skipped).length;
@@ -7845,23 +6804,9 @@ function EndScreen({mode,results,totalScore,dailyReplay=false,perfectRun=false,g
     }
   };
 
-  const chips=[
-    {icon:<IconCheck size={12} color="#005242"/>, bg:"#6AE89D", value:correct},
-    {icon:<IconXMark size={11} color="#5E0311"/>, bg:"#F08D87", value:missed},
-    {icon:<IconSkip size={13} color="#fff"/>, bg:T.orange, value:skippedCount},
-    {icon:<span style={{fontSize:13,lineHeight:1,display:"inline-block",transform:"translateY(0.5px)"}}>🔥</span>, bg:"linear-gradient(135deg,#FF4A18,#FFCB2E,#FCEF25)", value:displayStreakValue},
-    {icon:<IconStar size={13}/>, bg:T.surfaceRaised, value:totalScore.toLocaleString()},
-  ];
   const totalCards = Math.max(1, results.length);
   const correctRatio = correct / totalCards;
-  const trexMood = correctRatio >= 0.9
-    ? "veryHappy"
-    : (correctRatio >= 0.5 ? "happy" : "sad");
-  const trexSrc = STICKER_ASSETS.trex[trexMood];
-
-  // Cinema extras: spoof rating, a made-up critic, the badge shelf and end credits.
-  const rating = getSpoofRating(correctRatio);
-  const [review] = useState(()=>getCriticReview(correctRatio));
+  const review = shiftReview(correctRatio, {fired, perfect:perfectRun});
   const [runBadges] = useState(()=>{
     const ids=[];
     if(!mode.isDaily && results.length>0 && correct===results.length) ids.push("goldenPopcorn");
@@ -7875,7 +6820,6 @@ function EndScreen({mode,results,totalScore,dailyReplay=false,perfectRun=false,g
   const [badgeInfo,setBadgeInfo]=useState(()=>runBadges[0]||null);
   const shownBadge = BADGES.find(b=>b.id===badgeInfo);
   const filmsFound = results.reduce((n,r)=>n+(isRoundSolved(r)?2:(r.found||[]).filter(Boolean).length),0);
-  const takes = results.reduce((n,r)=>n+(r.guesses||0),0);
   const hintsUsed = results.reduce((n,r)=>n+(r.hints||0),0);
   const bloopers = results.flatMap(r=>r?.wrongList||[]).filter(g=>String(g).trim()).slice(0,4);
   // Post-credits scene (owner request 2026-10-26): a teaser for tomorrow's Daily, after the credits.
@@ -7883,180 +6827,85 @@ function EndScreen({mode,results,totalScore,dailyReplay=false,perfectRun=false,g
   useEffect(()=>{ if(reducedMotion) return; const id=setTimeout(()=>setPostCredits(true),6000); return ()=>clearTimeout(id); },[reducedMotion]);
   const tomorrowCard = useMemo(()=>{ const d=new Date(); d.setDate(d.getDate()+1); return dailyCardFor(uniqueCardsByMoviePair(MASTER_DECK), d); },[]);
   const teaserGenres = (tomorrowCard?.hintData?.films||[]).map(f=>String(f.genre||"").split(/[,/]/)[0].trim()).filter(Boolean);
-  const credits = [
-    ["", "A PlotMix Production"],
-    ["Starring", "You"],
-    ["Films identified", String(filmsFound)],
-    ["Takes", String(takes)],
-    // Blooper reel (owner request 2026-10-26): the run's wrong guesses, played back.
-    ...(bloopers.length ? bloopers.map((g,i)=>[i===0?"Blooper reel":"", `“${g}”`]) : [["Blooper reel","Empty. Not one bad take."]]),
-    ["Hints supplied by", hintsUsed>0 ? "Your Wallet of Points" : "Nobody. You did it alone."],
-    ["Catering", "One Large Popcorn"],
-    ["Best Boy", "Still Unsure What That Is"],
-    ["", "No films were harmed in the making of this mashup."],
-  ];
-  const trexMotion = trexMood === "veryHappy"
-    ? "trexBounce 1.25s ease-in-out infinite"
-    : trexMood === "sad"
-      ? "trexSway 2.2s ease-in-out infinite"
-      : "trexFloat 2.6s ease-in-out infinite";
-
+  // Owner decision 2026-12-30: no curtains and no film credits. It's 8 o'clock, the shutter is up and the
+  // TV prints your pay slip. Fired, and it is still dark out.
+  const says = MORNING_LINES[fired?"fired":perfectRun?"perfect":mode.timeLimit?"rush":mode.isDaily?"daily":correct===0?"empty":"good"];
+  const dots = results.length>1 ? Array.from({length:Math.max(results.length,mode.roundCount)},(_,i)=>!results[i]?null:isRoundSolved(results[i])&&!results[i].skipped?"check":"x") : null;
+  const H = ({children}) => <div style={{fontSize:25,lineHeight:1,textAlign:"center",margin:"0 0 9px"}}>{children}</div>;
+  const st = mode.isDaily ? loadDailyStreak() : null, today = localDayNumber(new Date());
+  const pd = mode.isDaily ? loadPerfectDaily() : null, prizes = mode.isDaily ? loadPrizes() : null;
+  const small = {fontFamily:"'Outfit',sans-serif",fontWeight:500,fontSize:14.5,lineHeight:1.35,textAlign:"center"};
   return (
-    <div style={{position:"absolute",inset:0,zIndex:700,overflowY:"auto",...CHECKER_BG,backgroundColor:T.bg,color:T.textOnDark,animation:"fadeIn 0.5s ease"}}>
-      <CurtainReveal zIndex={720} reducedMotion={reducedMotion} line={`Films released: ${totalScore}`}/>
-      {perfectRun && !reducedMotion && <CameraFlashes/>}
-      <div style={{width:"min(402px, 100vw)",minHeight:"100dvh",margin:"0 auto",padding:"14px 0 24px",boxSizing:"border-box"}}>
-      <div style={{width:"100%",minHeight:"calc(100dvh - 38px)",...WIN_RESULT_BG,backgroundColor:T.bgDeep,border:`2px solid ${T.border}`,borderRadius:20,boxShadow:T.shadowLg,padding:"56px 22px 24px",textAlign:"center",boxSizing:"border-box",display:"flex",flexDirection:"column",position:"relative"}}>
-
-        <div style={{...WHITE_STICKER_TEXT,fontSize:"clamp(30px, 8.8vw, 40px)",lineHeight:1.02,marginBottom:10,textTransform:"uppercase"}}>The End</div>
-        <div style={{...YELLOW_STICKER_TEXT,fontSize:"clamp(17px, 5.1vw, 24px)",lineHeight:1.04,marginBottom:mode.isDaily?10:24,textTransform:"uppercase"}}>Share Your Results</div>
-        {mode.isDaily && (
-          <div aria-label="Next Daily" style={{...WHITE_STICKER_TEXT,fontSize:12,lineHeight:1.3,marginBottom:22,letterSpacing:"0.02em"}}>
-            Next Daily in <NextDailyCountdown/>
-          </div>
-        )}
-        {officialDaily && (
-          <div style={{...WHITE_STICKER_TEXT,fontSize:12,lineHeight:1.3,margin:"-12px 0 18px",letterSpacing:"0.02em"}}>
-            Replay — today's first result is kept: {officialDaily.score} ⭐
-          </div>
-        )}
-
-        <div style={{display:"flex",justifyContent:"center",marginBottom:24,minHeight:198,alignItems:"center"}}>
-          <img
-            src={trexSrc}
-            alt="Trex result sticker"
-            onError={(e)=>{ e.currentTarget.style.display = "none"; }}
-            style={{display:"block",width:"min(96vw, 340px)",maxWidth:"100%",maxHeight:220,objectFit:"contain",filter:"drop-shadow(0 12px 20px rgba(0,0,0,0.38))",animation:trexMotion,transformOrigin:"50% 85%"}}
-          />
-        </div>
-
-        {/* Stat chip row */}
-        <div style={{display:"flex",justifyContent:"center",gap:6,marginBottom:24,flexWrap:"nowrap"}}>
-          {chips.map((c,i)=>(
-            <div key={i} style={{background:c.bg,border:`1.5px solid ${T.border}`,borderRadius:10,boxShadow:"0 3px 0 #1C1D21",padding:"12px 0",display:"flex",flexDirection:"column",alignItems:"center",gap:7,flex:"1 1 0",maxWidth:62,minHeight:104,justifyContent:"center",boxSizing:"border-box"}}>
-              <div style={{height:22,display:"flex",alignItems:"center",justifyContent:"center",lineHeight:1}}>{c.icon}</div>
-              <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:16,color:T.textPrimary,lineHeight:1,display:"inline-block",transform:"translateY(1px)"}}>{c.value}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Spoof rating and review */}
-        <div style={{display:"flex",alignItems:"stretch",gap:10,marginBottom:16,textAlign:"left"}}>
-          <div aria-label={`Rated ${rating.code}: ${rating.label}`} style={{flex:"0 0 86px",background:rating.color,border:`2px solid ${T.border}`,borderRadius:12,boxShadow:"0 3px 0 #1C1D21",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"8px 4px",boxSizing:"border-box",transform:"rotate(-3deg)",animation:reducedMotion?"none":"titlePop 0.5s ease 0.5s both"}}>
-            <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:9,color:T.textPrimary}}>RATED</span>
-            <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:30,lineHeight:1,color:T.textPrimary,margin:"2px 0"}}>{rating.code}</span>
-            <span style={{fontFamily:"'Outfit',sans-serif",fontWeight:800,fontSize:11,color:T.textPrimary,textAlign:"center",lineHeight:1.15}}>{rating.label}</span>
-          </div>
-          <div style={{flex:1,minWidth:0,background:"rgba(14,10,44,0.45)",border:`1.5px solid ${T.border}`,borderRadius:12,padding:"10px 12px",boxSizing:"border-box"}}>
-            <div aria-label={`${review.stars} out of 5 stars`} style={{color:"#FFD84D",fontSize:15,letterSpacing:2,lineHeight:1}}>{"★".repeat(review.stars)}<span style={{opacity:0.3}}>{"★".repeat(5-review.stars)}</span></div>
-            <div style={{fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:14,color:"#fff",lineHeight:1.35,margin:"6px 0 4px"}}>“{review.quote}”</div>
-            <div style={{fontFamily:"'Outfit',sans-serif",fontSize:12,color:"rgba(255,255,255,0.75)"}}>— {review.outlet}</div>
-          </div>
-        </div>
-
-        {/* Badge shelf: tap a badge to see what it is for */}
-        <div style={{display:"flex",justifyContent:"center",gap:8,marginBottom:8}}>
-          {BADGES.map(b=>{
-            const has=ownedBadges.includes(b.id);
-            const isNew=runBadges.includes(b.id);
-            return (
-              <button key={b.id} onClick={()=>setBadgeInfo(b.id)} aria-label={`Badge: ${b.name}${has?"":" (locked)"}`}
-                style={{width:44,height:44,borderRadius:"50%",padding:0,cursor:"pointer",background:has?"#FFD84D":"rgba(255,255,255,0.12)",border:`2px solid ${T.border}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,lineHeight:1,position:"relative",
-                  filter:has?"none":"grayscale(1)",opacity:has?1:0.5,animation:isNew&&!reducedMotion?"titlePop 0.5s ease 0.9s both":"none"}}>
-                {b.emoji}
-                {isNew&&<span style={{position:"absolute",top:-8,right:-12,padding:"2px 4px",borderRadius:5,background:"#FF4A6E",border:"1.5px solid #1C1D21",fontFamily:FONT_FIGMA_STICKER,fontSize:7,color:"#fff"}}>NEW</span>}
-              </button>
-            );
-          })}
-        </div>
-        <div style={{minHeight:18,marginBottom:14,fontFamily:"'Outfit',sans-serif",fontSize:12.5,color:"rgba(255,255,255,0.85)",lineHeight:1.4}}>
-          {shownBadge ? <><b>{shownBadge.name}</b>: {shownBadge.desc}{ownedBadges.includes(shownBadge.id)?" ✓":" (not yet)"}</> : `Badges: ${ownedBadges.length}/${BADGES.length}. Tap one to see how to earn it.`}
-        </div>
-
-        {/* Stubs, Daily streak, install */}
-        <div aria-label="Stubs" style={{fontFamily:"'Outfit',sans-serif",fontSize:12.5,color:"rgba(255,255,255,0.9)",marginBottom:mode.isDaily?6:14}}>
-          🍿 {arcadePasses()} Popcorn Panic play{arcadePasses()===1?"":"s"} saved
-        </div>
-        {mode.isDaily && (()=>{
-          const st=loadDailyStreak();
-          const today=localDayNumber(new Date());
-          return (
-            <div aria-label="Daily streak" style={{fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:13,color:"#FFD84D",marginBottom:14}}>
-              🔥 Daily streak: {st.count} day{st.count===1?"":"s"}{st.saverDay===today ? " · 🧊 streak saver covered a missed day" : ""}
-            </div>
-          );
-        })()}
-        {perfectRun && (
-          <div aria-label="Perfect run" style={{fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:13,color:"#FFD84D",marginBottom:14}}>
-            {goldWon ? "✨ A perfect run: no hints, no mistakes! Gold Lamé curtains unlocked!" : "✨ A perfect run: no hints, no mistakes!"}
-          </div>
-        )}
-        {mode.isDaily && (()=>{
-          const pd=loadPerfectDaily();
-          const gold=loadPrizes();
-          const today=localDayNumber(new Date());
-          if(gold.won.includes("perfectDaily3")) return (
-            <div aria-label="Gold curtains" style={{fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:13,color:"#FFD84D",marginBottom:14}}>
-              {gold.goldJustWon===today ? "✨ 3 perfect Dailies in a row: Gold Lamé curtains unlocked!" : "✨ Gold Lamé curtains: yours"}
-            </div>
-          );
-          return (
-            <div aria-label="Perfect Dailies in a row" style={{fontFamily:"'Outfit',sans-serif",fontSize:12.5,color:"rgba(255,255,255,0.9)",marginBottom:14}}>
-              🏅 Perfect Dailies in a row: {pd.lastDay===today ? pd.count : 0} of {PERFECT_DAILY_FOR_GOLD} (no wrong guesses) for the Gold Lamé curtains
-            </div>
-          );
-        })()}
-        {canInstall && (
-          <button onClick={()=>{ const e=deferredInstallPrompt; deferredInstallPrompt=null; setCanInstall(false); e?.prompt?.(); }}
-            style={{...BTN.cyan,background:"#8F7BFD",width:"100%",padding:"11px 0",marginBottom:14}}>
-            <span style={{...WHITE_STICKER_TEXT,fontSize:11.5,textTransform:"uppercase"}}>📲 Add PlotMix to your home screen</span>
-          </button>
-        )}
-
-        {/* End credits */}
-        <div aria-label="Credits" style={{height:118,overflow:reducedMotion?"auto":"hidden",marginBottom:18,borderTop:"1px solid rgba(255,255,255,0.2)",borderBottom:"1px solid rgba(255,255,255,0.2)",position:"relative"}}>
-          <div style={{display:"flex",flexDirection:"column",gap:8,padding:"8px 0",animation:reducedMotion?"none":"creditsRoll 14s linear 0.6s infinite"}}>
-            {credits.map(([role,name],i)=>(
-              <div key={i} style={{fontFamily:"'Outfit',sans-serif",fontSize:12.5,lineHeight:1.3,color:"#fff"}}>
-                {role && <div style={{fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",color:"rgba(255,255,255,0.65)"}}>{role}</div>}
-                <div style={{fontWeight:700}}>{name}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {postCredits && (
-          <div role="status" aria-label="Post-credits scene" style={{marginTop:-6,marginBottom:16,padding:"10px 12px",borderRadius:12,background:"rgba(14,10,44,0.55)",border:"1px dashed rgba(255,255,255,0.35)",animation:reducedMotion?"none":"postCreditsIn 0.6s ease both"}}>
-            <div style={{fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",color:"rgba(255,255,255,0.65)",fontFamily:"'Outfit',sans-serif"}}>🎬 Post-credits scene</div>
-            <div style={{fontFamily:"'Outfit',sans-serif",fontWeight:700,fontSize:13,color:"#fff",marginTop:4}}>
-              {/* Always names the Daily Challenge, since it also shows after Standard and Speed Run. */}
-              {teaserGenres.length===2
-                ? `Tomorrow's Daily Challenge: a ${teaserGenres[0]} + ${teaserGenres[1]} mashup. Same time, same theatre.`
-                : "Tomorrow's Daily Challenge: a brand-new mashup. Same time, same theatre."}
-            </div>
-          </div>
-        )}
-
-        <button onClick={handleShare} style={{...BTN.cyan,width:"100%",padding:"16px 0",marginBottom:18}}>
-          <span style={{...WHITE_STICKER_TEXT,fontSize:"clamp(18px, 5.2vw, 24px)",lineHeight:1.02,letterSpacing:"0.03em",textTransform:"uppercase"}}>{canNativeShare?"Share":(copied?"Copied ✓":"Copy")}</span>
-        </button>
-
-        <div style={{marginTop:"auto",display:"flex",gap:10}}>
-          <button onClick={onMenu} style={{...BTN.cyan,flex:1,padding:"13px 0",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:12}}>
-            <span aria-hidden="true">🎬</span>
-            <span style={{...WHITE_STICKER_TEXT,fontSize:12,letterSpacing:"0.03em",textTransform:"uppercase"}}>Home</span>
-          </button>
-          <button onClick={onPlayAgain} style={{...BTN.primary,flex:1,padding:"13px 0",fontSize:12}}>
-            <span style={{...WHITE_STICKER_TEXT,fontSize:12,letterSpacing:"0.03em",textTransform:"uppercase"}}>Play Again</span>
-          </button>
-        </div>
+    <PaySlip neon={fired?neonColor():null} screen={says} night={fired} clock={fired?shopClock(results.length-1):mode.isDaily?"3:36 AM":"8:00 AM"} vcr={perfectRun?"8:00":null} step={perfectRun||results.length%2?1:3} reducedMotion={reducedMotion}
+      deck={<NightDeck art="j" reducedMotion={reducedMotion} message={copied?"Copied. Go brag.":canNativeShare?"Show someone your pay slip.":"Copy your pay slip and show someone."} status={copied?"Copied":null}
+        keys={{home:{label:"Home",onClick:onMenu},share:{label:canNativeShare?"Share":(copied?"Copied ✓":"Copy"),onClick:handleShare},again:{label:"New shift",onClick:onPlayAgain}}}/>}>
+      <div role="heading" aria-level={1} style={{fontSize:40,lineHeight:1,textAlign:"center"}}>PAY SLIP</div>
+      <div style={{textAlign:"center",fontSize:17,lineHeight:1.1,opacity:0.8,marginTop:3}}>PLOTMIX VIDEO · OPEN ALL NIGHT. SADLY.</div>
+      {officialDaily && <div style={{...small,marginTop:8}}>Replay: today's first result is kept, with a score of {officialDaily.score}.</div>}
+      <Dash/>
+      <Line a="Employee" b="TRAINEE"/>
+      <Line a="Shift" b={mode.isDaily?"DROP BOX":mode.timeLimit?"FRIDAY RUSH":"NIGHT"}/>
+      <Line a="Tapes returned" b={`${correct} of ${Math.max(results.length,mode.roundCount)}`} label="Tapes returned"/>
+      <Line a="Eaten by TV" b={String(missed)}/>
+      {!mode.isDaily && <Line a="In the Lost & Found" b={String(skippedCount)}/>}
+      {!mode.isDaily && <Line a="Best run in a row" b={String(displayStreakValue)}/>}
+      <Line a="Hints" b={String(hintsUsed)}/>
+      <div style={{height:6}}/>
+      <Line a={fired?"FINAL PAY":"YOUR PAY"} b={money(pay)} big label="Final pay"/>
+      {dots && <div style={{textAlign:"center",marginTop:12}}><Shelf dots={dots} size={34}/></div>}
+      {perfectRun && <div aria-label="Perfect run" style={{...small,marginTop:12,fontWeight:700}}>{goldWon?"A perfect shift: no hints, no mistakes. You also won the gold colour.":"A perfect shift: no hints, no mistakes."}</div>}
+      {toyWon && <div role="status" aria-label="You won a toy" style={{marginTop:12,padding:"10px 12px 12px",background:"linear-gradient(180deg,#FF8A1E,#FFC53D)",border:`2.5px solid #28241F`,borderRadius:4,textAlign:"center"}}>
+        <div style={{fontFamily:"'Rubik Mono One',sans-serif",fontSize:15,lineHeight:1.15}}>YOU WON THE OTHER ONE!</div>
+        <img src="/combo/tri.webp" alt="A plastic horned dinosaur" style={{display:"block",width:"64%",margin:"8px auto 4px",filter:"drop-shadow(0 6px 5px rgba(60,20,0,.55))"}}/>
+        <div style={{fontSize:20,lineHeight:1}}>As seen on TV. It's on your counter.</div>
+      </div>}
+      <Dash/>
+      <H>PERFORMANCE REVIEW</H>
+      <div aria-label={`Shift grade ${review.code}: ${review.label}`} style={{display:"flex",gap:14,alignItems:"center"}}>
+        <span style={{flex:"none",minWidth:62,textAlign:"center",fontFamily:"'Permanent Marker',cursive",fontSize:52,lineHeight:1,color:"#C3172B",transform:"rotate(-8deg)"}}>{review.code}</span>
+        <span style={{...small,textAlign:"left"}}>“{review.quote}”</span>
       </div>
+      <div style={{textAlign:"right",marginTop:10,...(perfectRun?{fontFamily:VT,fontSize:27,lineHeight:0.95}:{fontFamily:"'Permanent Marker',cursive",fontSize:21,lineHeight:1,transform:"rotate(-3deg)",color:"#1B2A63"})}}>
+        Management{perfectRun && <div style={{fontSize:20,marginTop:4}}>P.S. IT'S ME. THE TV. HI.</div>}
       </div>
-    </div>
+      <Dash/>
+      <H>SECURITY CAMERA</H>
+      <div aria-label="Security camera" style={{background:"repeating-linear-gradient(180deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px),radial-gradient(ellipse at 50% 40%,#5d6a62,#20262200 130%),#1C211E",color:"#E2F0E4",borderRadius:4,padding:"9px 12px 12px",fontSize:20,lineHeight:1.12,textShadow:"0 0 5px rgba(200,255,215,.5)"}}>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:16,opacity:0.85,marginBottom:6}}><span>CAM 2 · COUNTER</span><span>● REC</span></div>
+        {bloopers.length ? <>Things you said out loud:{bloopers.map((g,i)=><div key={i} style={{overflowWrap:"anywhere"}}>“{g}”</div>)}</> : "Nothing embarrassing. We checked twice."}
+      </div>
+      {mode.isDaily && (<><Dash/>
+        <H>TIME CARD</H>
+        <div aria-label="Daily streak" style={{...small,fontWeight:700}}>{st.count} day{st.count===1?"":"s"} in a row{st.saverDay===today?" · one sick day used":""}</div>
+        <div aria-hidden="true" style={{display:"flex",justifyContent:"center",gap:7,margin:"9px 0"}}>{Array.from({length:7},(_,i)=><span key={i} style={{width:24,height:24,borderRadius:"50%",boxSizing:"border-box",border:"2px solid #28241F",background:i<((st.count-1)%7)+1&&st.count>0?"radial-gradient(circle,#28241F 58%,transparent 62%)":"transparent"}}/>)}</div>
+        {prizes.won.includes("perfectDaily3")
+          ? <div aria-label="Gold colour" style={small}>{prizes.goldJustWon===today?"3 perfect Dailies in a row: you won the gold colour!":"The gold colour is yours."}</div>
+          : <div aria-label="Perfect Dailies in a row" style={small}>Perfect Dailies in a row: {pd.lastDay===today?pd.count:0} of {PERFECT_DAILY_FOR_GOLD} for the gold colour</div>}
+        <div aria-label="Next Daily" style={{...small,marginTop:6}}>Next pickup in <NextDailyCountdown/></div>
+      </>)}
+      <Dash/>
+      <H>YOUR PINS</H>
+      <div style={{display:"flex",justifyContent:"center",gap:10}}>
+        {BADGES.map(b=>{ const has=ownedBadges.includes(b.id), isNew=runBadges.includes(b.id); return (
+          <button key={b.id} onClick={()=>setBadgeInfo(b.id)} aria-label={`Badge: ${b.name}${has?"":" (locked)"}`}
+            style={{position:"relative",width:46,height:46,borderRadius:"50%",padding:0,cursor:"pointer",fontSize:21,lineHeight:1,display:"flex",alignItems:"center",justifyContent:"center",border:has?"2px solid #6E4A10":"2px dashed #A39B86",background:has?"radial-gradient(circle at 34% 28%,#FFF3C4,#E5AF3A 45%,#A86E14)":"transparent",boxShadow:has?"0 3px 5px rgba(0,0,0,.4)":"none"}}>
+            <span style={{filter:has?"none":"grayscale(1)",opacity:has?1:0.32}}>{b.emoji}</span>
+            {isNew&&<span style={{position:"absolute",top:-7,right:-9,background:"#C3172B",color:"#fff",fontFamily:VT,fontSize:15,lineHeight:1,padding:"2px 4px",borderRadius:2}}>NEW</span>}
+          </button>); })}
+      </div>
+      <div style={{...small,marginTop:9,minHeight:38}}>{shownBadge ? <><b>{shownBadge.name}</b>: {shownBadge.desc}{ownedBadges.includes(shownBadge.id)?"":" (not yet)"}</> : `${ownedBadges.length} of ${BADGES.length} pins. Touch one to see what it's for.`}</div>
+      <div aria-label="Stubs" style={{...small,marginTop:4}}>Breaks saved up: {arcadePasses()}</div>
+      {canInstall && <button onClick={()=>{ const e=deferredInstallPrompt; deferredInstallPrompt=null; setCanInstall(false); e?.prompt?.(); }} style={{...key("teal"),width:"100%",height:46,fontSize:11,marginTop:14}}>Add PlotMix to your home screen</button>}
+      {postCredits && (<>
+        <Dash/>
+        <div role="status" aria-label="Due tomorrow" style={{background:"#EFE27A",color:"#17131C",padding:"11px 14px",transform:"rotate(-1.2deg)",boxShadow:"0 5px 9px rgba(0,0,0,.3)",textAlign:"center"}}>
+          <div style={{fontSize:25,lineHeight:1}}>DUE TOMORROW</div>
+          <div style={{...small,marginTop:4}}>{teaserGenres.length===2 ? `Daily Challenge: a ${teaserGenres[0]} + ${teaserGenres[1]} mix-up, in the drop box.` : "Daily Challenge: a brand-new mix-up, in the drop box."}</div>
+        </div>
+      </>)}
+    </PaySlip>
   );
 }
-
-
 // 
 // ROOT
 // 
@@ -8143,10 +6992,12 @@ function PlotMixApp() {
   };
 
   const [finalStreak,setFinalStreak]=useState(null);
-  const handleComplete=(r,score,streak,{dailyReplay=false}={})=>{
+  const handleComplete=(r,score,streak,{dailyReplay=false,pay=0,fired=false}={})=>{
     const perfectRun = isPerfectRun(mode, r);
     const goldWon = perfectRun && unlockGoldCurtains();
-    setCompletedRun({mode,results:r,totalScore:score,streak:streak||null,dailyReplay,perfectRun,goldWon});
+    const toyWon = perfectRun && winToy("tri"); // each sold separately (owner decision 2026-12-30)
+    if(!mode.isDaily) writeJSON("plotmix_shifts",(Number(readJSON("plotmix_shifts",0))||0)+1);
+    setCompletedRun({mode,results:r,totalScore:score,streak:streak||null,dailyReplay,perfectRun,goldWon,toyWon,pay,fired});
     setResults([]); setTotalScore(0); setDeck([]); setResumeState(null); setFinalStreak(streak||null); setShowHelp(false); setScreen("end");
   };
 
@@ -8213,15 +7064,18 @@ function PlotMixApp() {
           opacity: 1 !important;
         }
 
+        input.guess-input {
+          color: #7FF5E4 !important;
+          -webkit-text-fill-color: #7FF5E4 !important;
+          background-color: transparent !important;
+          font-family: 'VT323', monospace !important;
+        }
+
         .guess-input::placeholder {
-          font-family: 'Rubik Mono One', sans-serif !important;
-          font-size: 14px !important;
-          font-weight: 400 !important;
-          letter-spacing: 0.02em !important;
-          text-transform: uppercase !important;
-          color: rgba(28,29,33,0.68) !important;
-          -webkit-text-fill-color: rgba(28,29,33,0.68) !important;
-          opacity: 1 !important;
+          font-family: 'VT323', monospace !important;
+          font-size: 26px !important;
+          color: #58AFA4 !important;
+          -webkit-text-fill-color: #58AFA4 !important;
         }
 
         details summary::-webkit-details-marker { display: none; }
@@ -8284,12 +7138,12 @@ function PlotMixApp() {
         ${CINEMA_KEYFRAMES}
         .pmtc { display:inline-block !important; width:32px !important; height:20px !important; min-width:32px !important; min-height:20px !important; border-radius:5px !important; flex-shrink:0 !important; vertical-align:middle !important; }
       `}</style>
-      {holiday && screen!=="intro" && <HolidayDecor holiday={holiday} ornaments={screen==="menu"} reducedMotion={reducedMotion}/>}
+      {holiday && screen!=="intro" && screen!=="game" && <HolidayDecor holiday={holiday} ornaments={screen==="menu"} reducedMotion={reducedMotion}/>}
       {screen==="intro"&&<IntroVideoScreen onDone={()=>setScreen(hasOnboarded()?"menu":"onboarding")}/>}
       {screen==="onboarding"&&<Onboarding onDone={()=>{markOnboarded();setScreen("menu");}} onSkip={()=>{markOnboarded();setScreen("menu");}} showSkip/>}
       {screen==="menu"&&<ModeSelect onSelect={handleModeSelect} onArcade={()=>setScreen("arcade")}/>}
       {screen==="game"&&mode&&<GameScreen mode={mode} deck={deck} initialState={resumeState} onQuit={goMenu} onComplete={handleComplete} reducedMotion={reducedMotion}/>}
-      {screen==="end"&&completedRun&&<EndScreen mode={completedRun.mode} results={completedRun.results} perfectRun={completedRun.perfectRun} goldWon={completedRun.goldWon} totalScore={completedRun.totalScore} dailyReplay={completedRun.dailyReplay} onMenu={goMenu} onPlayAgain={handlePlayAgain} reducedMotion={reducedMotion}/>}
+      {screen==="end"&&completedRun&&<EndScreen mode={completedRun.mode} results={completedRun.results} perfectRun={completedRun.perfectRun} goldWon={completedRun.goldWon} toyWon={completedRun.toyWon} pay={completedRun.pay} fired={completedRun.fired} totalScore={completedRun.totalScore} dailyReplay={completedRun.dailyReplay} onMenu={goMenu} onPlayAgain={handlePlayAgain} reducedMotion={reducedMotion}/>}
       {/* Not during play: it overlaps the Skip button and swallows its clicks,
           and the Figma gameplay frame has no floating help button. */}
       {screen==="menu"&&<HelpButton onClick={()=>setShowHelp(true)}/>}

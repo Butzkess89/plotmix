@@ -55,6 +55,35 @@
         src: url('/fonts/rubik-mono-one-latin.woff2') format('woff2');
         unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
       }
+      /* The Combo's screen and handwriting (VT323: OFL; Permanent Marker: Apache 2.0), self-hosted. */
+      @font-face { font-family: 'VT323'; font-display: block; src: url('/fonts/vt323-latin.woff2') format('woff2'); }
+      @font-face { font-family: 'Permanent Marker'; font-display: block; src: url('/fonts/permanent-marker-latin.woff2') format('woff2'); }
+      @keyframes toyFightA { 0% { transform: none; } 17% { transform: translateX(-7%) rotate(-9deg); } 34% { transform: translateX(-15%) rotate(-17deg); } 50% { transform: translateX(-9%) rotate(-4deg); } 67% { transform: translateX(3%) rotate(8deg); } 84% { transform: rotate(3deg); } }
+      @keyframes toyFightB { 0% { transform: rotate(-5deg); } 17% { transform: translateX(4%) rotate(4deg); } 34% { transform: translateX(-5%) rotate(9deg); } 50% { transform: translateX(8%) rotate(-13deg); } 67% { transform: translateX(14%) rotate(-7deg); } 84% { transform: translateX(6%); } }
+      @keyframes comboBlink2 { 50% { opacity: 0; } }
+      @keyframes cardIn { from { transform: translateY(90vh) rotate(9deg); } to { transform: rotate(-2deg); } }
+      @keyframes cardPunch { 0% { transform: translateY(9px) rotate(-2deg); } 100% { transform: rotate(-2deg); } }
+      @keyframes cardOut { from { transform: rotate(-2deg); } to { transform: translateY(95vh) rotate(-8deg); } }
+      @keyframes pickMe { 50% { box-shadow: 0 0 0 2px rgba(255,233,138,.35), 0 0 6px 1px rgba(255,220,90,.2); } }
+      @keyframes boxFlip { from { transform: perspective(900px) rotateY(90deg); } to { transform: perspective(900px) rotateY(0); } }
+      @keyframes slipPrint { from { transform: translateY(-100%); } to { transform: none; } }
+      @keyframes comboPrint { from { transform: translateY(100%); } to { transform: none; } }
+      @keyframes comboPull { from { transform: translateY(-102%); } to { transform: none; } }
+      @keyframes comboStamp { from { opacity: 0; scale: 1.8; } to { opacity: .86; scale: 1; } }
+      @keyframes comboBlink { 50% { opacity: .35; } }
+      @keyframes comboGarble { 0% { transform: translate(3px,0) skewX(9deg); } 25% { transform: translate(-7px,3px) skewX(-14deg) scaleX(1.05); } 50% { transform: translate(9px,-4px) skewX(17deg); } 75% { transform: translate(-3px,2px) skewX(-6deg) scaleY(1.09); } 100% { transform: translate(5px,0) skewX(11deg); } }
+      @keyframes gateWeave { 0% { transform: translate(0,0); } 33% { transform: translate(1px,-2px); } 66% { transform: translate(-1.500px,1px); } 100% { transform: translate(0,2px); } }
+      @keyframes filmDirt { 0% { transform: translate(0,0); } 25% { transform: translate(17%,-9%) scale(1.3); } 50% { transform: translate(-22%,14%) scale(1.5); } 75% { transform: translate(8%,21%) scale(1.2); } 100% { transform: translate(-9%,-17%) scale(1.4); } }
+      @keyframes ffRun { from { transform: translateY(0); } to { transform: translateY(52px); } }
+      @keyframes vHold { from { transform: translateY(-66.670%); } to { transform: translateY(0); } }
+      @keyframes crtOff { 0% { transform: translate(-50%,-50%) scale(1,1); } 60% { transform: translate(-50%,-50%) scale(1,.012); } 100% { transform: translate(-50%,-50%) scale(.02,.012); } }
+      @keyframes comboLate { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes tapeGrain { 0% { background-position: 0 0; } 20% { background-position: -131px 47px; } 40% { background-position: 77px -92px; } 60% { background-position: -260px -31px; } 80% { background-position: 190px 63px; } 100% { background-position: -40px 110px; } }
+      .tape-grain { background: url(/tv/grain.webp); animation: tapeGrain .5s steps(1) infinite; opacity: .55; }
+      .tape-tear { background: url(/tv/grain.webp) 0 0/640px 40px; animation: tapeGrain .3s steps(1) infinite; filter: contrast(3); opacity: .8; transform: skewX(-60deg); }
+      .deck-key:active:not(:disabled) { background: rgba(0,0,0,.38) !important; box-shadow: inset 0 5px 9px rgba(0,0,0,.75); }
+      .combo-key:active:not(:disabled) { transform: translateY(3px); }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       html, body, #root {
         margin: 0;
         padding: 0;
