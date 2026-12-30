@@ -5,7 +5,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { MUTTER_LINES, POKED_LINES } from "./comboLines.js";
 import { SHOWS, Snow } from "./ComboShows.jsx";
 export * from "./comboLines.js";
-export { nextShow, Leader } from "./ComboShows.jsx";
+export { nextShow, warmShow, Clip } from "./ComboShows.jsx";
 
 export const VT = "'VT323','Courier New',monospace";
 export const PEN = "'Permanent Marker','Comic Sans MS',cursive";
@@ -33,17 +33,17 @@ const MOVES = {
   chew: { sheet: "chew", of: 5,  from: 0,  n: 10, ms: 85 },
   spit: { sheet: "spit", of: 10, from: 0,  n: 10, ms: 95 },
   gulp: { sheet: "gulp", of: 7,  from: 0,  n: 7,  ms: 125 },
-  fix:  { arm: [0, 1, 2, 3, 4, 5, 1, 2, 4, 6, 6, 5, 7, 8, 9, 8, 9, 8, 10, 11], n: 20, ms: 95, slaps: [3, 8] },
+  // Somebody we never see thumps the set, twice. It really rocks.
+  fix:  { rock: [0, 1, 2, 3, -1, -1, -1, 0, 1, 2, 3, -1, -1, -1, -1, -1, -1, -1], n: 18, ms: 85, slaps: [0, 7] },
 };
-const THUMB_DOWN = [11, 10, 12, 13, 12, 13, 12, 13, 12, 12, 10, 11];
-const ARM_OF = 14, TOY_OF = 8;
+const FEATHER = { WebkitMaskImage: "linear-gradient(180deg, transparent 0, #000 5%, #000 90%, transparent 100%)", maskImage: "linear-gradient(180deg, transparent 0, #000 5%, #000 90%, transparent 100%)" };
 const JOLT = [[2, -1, 0.35], [-3, 1, -0.4], [1, 2, 0.25], [-1, -2, -0.3], [3, 0, 0.4]];
 const eatLine = (f) => f < 1 ? ["STOP", "OOH."] : f < 8 ? ["PLAY", "CHOMP."] : f < 9 ? ["STOP", "ANOTHER?"] : f < 16 ? ["PLAY", "CHOMP."] : f < 20 ? ["REC", "MIXING..."] : ["EJECT", "BURP."];
 const sheet = (name, i, of) => ({ backgroundImage: `url(${ART}${name}.webp)`, backgroundRepeat: "no-repeat", backgroundSize: `100% ${of * 100}%`, backgroundPosition: `0 ${of > 1 ? i / (of - 1) * 100 : 0}%` });
 
 export function preloadCombo() {
   if (typeof Image === "undefined") return;
-  ["eat", "chew", "spit", "gulp", "idle-0", "idle-1", "idle-2", "idle-3", "out", "arm", "toy", "tiles", "deck-a", "deck-b", "deck-c", "deck-d", "deck-e"].forEach((n) => { const i = new Image(); i.src = `${ART}${n}.webp`; });
+  ["eat", "chew", "spit", "gulp", "idle-0", "idle-1", "idle-2", "idle-3", "out", "thump", "trophy", "tiles", "deck-a", "deck-b", "deck-c", "deck-d", "deck-e"].forEach((n) => { const i = new Image(); i.src = `${ART}${n}.webp`; });
 }
 
 // Handwriting that always fits its label.
@@ -63,25 +63,21 @@ function PenLabel({ text, x, y, w, h, deg }) {
   );
 }
 
-// The shop's one prize, for a flawless solve: first guess, no hints. An original toy, not a troll.
-function Toy({ reducedMotion, sfx }) {
-  const [i, setI] = useState(reducedMotion ? 7 : 0);
-  useEffect(() => { if (i === 1) sfx.boing?.(); if (i >= 7) return; const id = setTimeout(() => setI(i + 1), i ? 90 : 60); return () => clearTimeout(id); }, [i]);
-  return (
-    <div role="img" aria-label="A lumpy one-eyed toy with green tape for hair. Its medal says: not bad." data-toy="" style={{ position: "absolute", left: px(212), top: px(462), width: px(201), height: px(170) }}>
-      <div style={{ position: "absolute", left: "20%", right: "22%", bottom: "13%", height: "12%", borderRadius: "50%", background: "radial-gradient(closest-side, rgba(0,0,0,.75), transparent)" }} />
-      <div style={{ position: "absolute", inset: 0, ...sheet("toy", i, TOY_OF) }} />
-    </div>
-  );
+// For a flawless solve (first guess, no hints): a cheap brass trophy slides along the counter.
+function Trophy({ reducedMotion, sfx }) {
+  const [i, setI] = useState(reducedMotion ? 3 : 0);
+  useEffect(() => { if (i === 2) sfx.clunk?.(); if (i >= 3) return; const id = setTimeout(() => setI(i + 1), 120); return () => clearTimeout(id); }, [i]);
+  return <div role="img" aria-label="A brass trophy. Perfect solve, first place of one." data-trophy="" style={{ position: "absolute", left: 0, top: px(MOUTH_Y), width: "100%", height: px(MOUTH_H), ...FEATHER, ...sheet("trophy", i, 4) }} />;
 }
+// Where the screen goes in each picture of the set rocking: [x, y, degrees], from the renderer.
+const ROCK = [[17.2, 2.4, 2.45], [-9, 8.9, -1.33], [4.7, 0.6, 0.66], [-1.7, 1.7, -0.26]];
 
 // play: {id, name, say:[top, text, small], hold, show}; rest: "idle" | "out" | "empty".
-export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "PLAY", clock = "3:07 AM", clockLabel, clockAlarm = false, status, movies = [], prize = false, thumbsDown = false, broken = false, onFix, overlay, children, reducedMotion = false, sfx = {}, onDone }) {
+export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "PLAY", clock = "3:07 AM", clockLabel, clockAlarm = false, status, movies = [], prize = false, broken = false, onFix, overlay, children, reducedMotion = false, sfx = {}, onDone }) {
   const [f, setF] = useState(-1);            // frame of the current move, -1 = resting
   const [held, setHeld] = useState(null);     // the line stays up a moment after the move
   const [mutter, setMutter] = useState(null); // back-talk, in the corner so it never covers the plot
   const [poke, setPoke] = useState(0);
-  const [thumb, setThumb] = useState(-1);
   const doneRef = useRef(onDone); doneRef.current = onDone;
   const timers = useRef([]);
   const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
@@ -92,7 +88,7 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
     const m = MOVES[play.name], hold = play.hold ?? 0;
     if (play.name === "show") {
       setF(-1); setHeld(null);
-      timers.current.push(setTimeout(finish, SHOWS[play.show][1]));
+      timers.current.push(setTimeout(finish, play.ms || SHOWS[play.show][1]));
       return clear;
     }
     if (reducedMotion || !m) {
@@ -109,7 +105,7 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
       else if (play.name === "spit") { if (i === 1) sfx.mix?.(); if (i === 4 || i === 7) sfx.clunk?.(); }
       else if (play.name === "gulp") { if (i < 5 && i % 2 === 0) sfx.chomp?.(); if (i === 6) sfx.burp?.(); }
       else if (play.name === "fix") { if (m.slaps.includes(i)) sfx.slap?.(); }
-      timers.current.push(setTimeout(() => step(i + 1), m.ms));
+      timers.current.push(setTimeout(() => step(i + 1), play.name === "eat" && (k === 0 || k === 8) ? 480 : m.ms)); // a beat for "OOH." and "ANOTHER?"
     };
     if (play.name === "eat") setF(0); // while the curtains open, the first movie is already waiting
     timers.current.push(setTimeout(() => step(0), play.delay || 0));
@@ -125,11 +121,6 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
   }, [quiet]);
   useEffect(() => { if (!mutter) return; const id = setTimeout(() => setMutter(null), 2300); return () => clearTimeout(id); }, [mutter]);
   useEffect(() => { if (!poke) return; const id = setTimeout(() => setPoke(0), 170); return () => clearTimeout(id); }, [poke]);
-  useEffect(() => {
-    if (!thumbsDown || reducedMotion) { setThumb(-1); return; }
-    let i = 0; const go = () => { setThumb(i < THUMB_DOWN.length ? THUMB_DOWN[i] : -1); if (i++ < THUMB_DOWN.length) id = setTimeout(go, 110); };
-    let id = setTimeout(go, 700); return () => clearTimeout(id);
-  }, [thumbsDown, reducedMotion]);
   const touch = (e) => {
     const b = e.currentTarget.getBoundingClientRect(), k = b.width / 402, x = (e.clientX - b.left) / k, y = (e.clientY - b.top) / k;
     if (x < 10 || x > 392 || y < 130 || y > 440) return;
@@ -141,33 +132,33 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
   const m = play && f >= 0 ? MOVES[play.name] : null;
   const mouth = m && m.sheet ? m : null;
   const frame = mouth ? (m.from + f) % m.of : 0;
-  const arm = m?.arm ? m.arm[Math.min(f, m.n - 1)] : thumb;
-  const hit = m?.slaps?.some((k) => f === k || f === k + 1);
-  const mended = m?.arm && f > m.slaps[1];
+  const pose = m?.rock ? m.rock[Math.min(f, m.n - 1)] : -1, rock = pose >= 0 ? ROCK[pose] : null;
+  const mended = m?.rock && f > m.slaps[1] + 1;
   const rough = mouth && (play.name === "chew" || (m.sheet === "eat" && frame > 0 && frame !== 8) || (play.name === "spit" && f < 4) || (play.name === "gulp" && f < 5));
-  const j = reducedMotion ? [0, 0, 0] : hit ? [-3, 5, -0.9] : poke ? JOLT[poke] : rough ? (m.sheet === "eat" && frame === 20 ? [0, 6, -0.8] : JOLT[f % 5]) : [0, 0, 0];
+  const j = reducedMotion ? [0, 0, 0] : poke ? JOLT[poke] : rough ? (m.sheet === "eat" && frame === 20 ? [0, 6, -0.8] : JOLT[f % 5]) : [0, 0, 0];
   const eating = mouth?.sheet === "eat";
   const line = eating ? eatLine(frame) : mended ? ["PLAY", play.say[1]] : (mouth && play.say) || held || say;
-  const snowy = broken && !mended;
-  const still = rest === "out" ? "out" : rest === "empty" ? null : `idle-${Math.min(3, guts)}`;
+  const snowy = broken && !mended && !(m?.rock && (f === 2 || f === 3)); // the first thump nearly does it
   const Show = play?.name === "show" ? SHOWS[play.show][0] : null;
+  const still = Show ? null : rest === "out" ? "out" : rest === "empty" ? null : `idle-${Math.min(3, guts)}`;
   const osd = { fontSize: px(19), lineHeight: 1 };
   const topText = line ? line[0] : mutter || top;
   return (
     <div style={{ position: "relative", width: px(402), height: px(960), margin: "0 auto", transform: `translate(${j[0]}px, ${j[1]}px) rotate(${j[2]}deg)`, transformOrigin: "50% 57%" }}>
       <img src={`${ART}shop.webp`} alt="" aria-hidden="true" draggable="false" fetchpriority="high" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", userSelect: "none", pointerEvents: "none" }} />
       {(eating || Show) && <span role="status" aria-label="Tape change" className="sr-only">The machine eats two movies.</span>}
+      {Show && play.next === "eat" && <div aria-hidden="true" style={{ position: "absolute", left: 0, top: px(MOUTH_Y), width: "100%", height: px(MOUTH_H), ...FEATHER, ...sheet("eat", 0, 23) }} />}
       {(mouth || still) && <div aria-hidden="true" data-combo-move={m || Show ? play.name : "rest"} style={{ position: "absolute", left: 0, top: px(MOUTH_Y), width: "100%", height: px(MOUTH_H), pointerEvents: "none",
-        ...(mouth ? sheet(m.sheet, frame, m.of) : { backgroundImage: `url(${ART}${still}.webp)`, backgroundSize: "100% 100%" }),
-        WebkitMaskImage: "linear-gradient(180deg, transparent 0, #000 5%, #000 90%, transparent 100%)", maskImage: "linear-gradient(180deg, transparent 0, #000 5%, #000 90%, transparent 100%)" }} />}
+        ...(mouth ? sheet(m.sheet, frame, m.of) : { backgroundImage: `url(${ART}${still}.webp)`, backgroundSize: "100% 100%" }), ...FEATHER }} />}
+      {rest === "out" && !mouth && !Show && prize && <Trophy reducedMotion={reducedMotion} sfx={sfx} />}
       {rest === "out" && !mouth && movies.length === 2 && (<>
         <PenLabel text={movies[0]} x={4.7} y={553.3} w={216.3} h={36.8} deg={1.7} />
         <PenLabel text={movies[1]} x={5} y={610.5} w={219.8} h={36.5} deg={-2.4} />
       </>)}
-      {rest === "out" && !mouth && prize && <Toy reducedMotion={reducedMotion} sfx={sfx} />}
+      {rock && <div aria-hidden="true" data-thump="" style={{ position: "absolute", inset: 0, ...sheet("thump", pose, 4) }} />}
       {/* The screen. The words sit under the glass: tube glow, scan lines, then the room's reflection. */}
-      {(Show || snowy || overlay) && <div aria-hidden="true" style={{ position: "absolute", left: px(31), top: px(160), width: px(340), height: px(258), borderRadius: px(12), background: "#060608" }} />}
-      <div style={{ position: "absolute", left: px(35), top: px(164), width: px(332), height: px(250), overflow: "hidden", borderRadius: `${px(12)} / ${px(10)}`, clipPath: "polygon(0.8% 2.5%, 25% 0.5%, 75% 0.5%, 99.2% 2.5%, 99% 50%, 97.6% 97.5%, 50% 99.6%, 2.4% 97.5%, 1% 50%)", color: "#D3DAF4", fontFamily: VT, fontSize: px(16), textShadow: "0.700px 0 rgba(255,70,90,0.45), -0.700px 0 rgba(70,210,255,0.45), 0 0 7px rgba(175,195,255,0.55)" }}>
+      {(Show || snowy || overlay) && !rock && <div aria-hidden="true" style={{ position: "absolute", left: px(31), top: px(160), width: px(340), height: px(258), borderRadius: px(12), background: "#060608" }} />}
+      <div style={{ position: "absolute", left: px(35), top: px(164), width: px(332), height: px(250), overflow: "hidden", borderRadius: `${px(12)} / ${px(10)}`, clipPath: "polygon(0.8% 2.5%, 25% 0.5%, 75% 0.5%, 99.2% 2.5%, 99% 50%, 97.6% 97.5%, 50% 99.6%, 2.4% 97.5%, 1% 50%)", color: "#D3DAF4", fontFamily: VT, fontSize: px(16), transformOrigin: "0 0", transform: rock ? `translate(${px(rock[0])}, ${px(rock[1])}) rotate(${rock[2]}deg)` : "none", textShadow: "0.700px 0 rgba(255,70,90,0.45), -0.700px 0 rgba(70,210,255,0.45), 0 0 7px rgba(175,195,255,0.55)" }}>
         <div style={{ position: "absolute", inset: 0, ...(snowy ? { animation: "comboGarble 0.5s steps(4) infinite", filter: "blur(0.800px)" } : {}) }}>
           <div style={{ position: "absolute", left: px(24), right: px(24), top: px(17), display: "flex", justifyContent: "space-between", gap: 8, ...osd }}>
             <span aria-hidden="true" style={{ whiteSpace: "nowrap" }}>{topText}{topText === "PLAY" ? <svg width="0.750em" height="0.750em" viewBox="0 0 10 10" style={{ marginLeft: "0.400em" }}><path d="M0 0L10 5L0 10Z" fill="currentColor" /></svg> : ""}</span>
@@ -182,17 +173,21 @@ export function ComboStage({ play, rest = "idle", guts = 0, say = null, top = "P
           )}
           <div style={{ position: "absolute", left: px(24), right: px(24), bottom: px(15), display: "flex", justifyContent: "space-between", ...osd }}>{status}</div>
         </div>
+        {/* Tape grain and the torn line every recorder left at the bottom of the picture. */}
+        {!reducedMotion && <div aria-hidden="true" className="tape-grain" style={{ position: "absolute", inset: 0 }} />}
+        {!reducedMotion && <div aria-hidden="true" className="tape-tear" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: px(7) }} />}
+        {Show && play.show === "on" && play.line && <div style={{ position: "absolute", inset: `0 ${px(26)}`, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", background: "#0046C4", margin: `0 ${px(-26)}`, padding: `0 ${px(26)}`, fontSize: px(33), lineHeight: 1.05 }}>{play.line}</div>}
         {Show && <Show key={play.id} sfx={sfx} />}
+        {Show && play.show === "ad" && <div aria-hidden="true" style={{ position: "absolute", right: px(20), bottom: px(16), fontSize: px(18), lineHeight: 1, color: "#fff", textShadow: "0 0 3px #000, 1px 1px 0 #000, -1px 1px 0 #000", animation: "comboLate 0.1s 1.5s both" }}>TAP TO SKIP</div>}
         {overlay}
         {snowy && !reducedMotion && <Snow strength={0.74} />}
         {snowy && reducedMotion && <div style={{ position: "absolute", inset: 0, background: "#8b8f98" }} />}
         <div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "repeating-linear-gradient(180deg, rgba(0,0,0,0.2) 0 1px, rgba(0,0,0,0) 1px 3px), radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 58%, rgba(0,4,30,0.5) 100%)" }} />
         {rough && play.name === "chew" && <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, top: `${(f * 23) % 80}%`, height: px(26), background: "linear-gradient(180deg, transparent, rgba(255,255,255,0.35), transparent)" }} />}
       </div>
-      <div aria-hidden="true" style={{ position: "absolute", left: 0, top: px(150), width: "100%", height: px(280), backgroundImage: `url(${ART}gloss.webp)`, backgroundSize: "100% 100%", mixBlendMode: "screen", pointerEvents: "none", clipPath: `inset(${px(14)} ${px(36)} ${px(17)})` }} />
-      {arm >= 0 && <div aria-hidden="true" data-arm="" style={{ position: "absolute", left: 0, top: 0, width: "100%", height: px(400), pointerEvents: "none", filter: "drop-shadow(-6px 12px 8px rgba(0,0,0,.55))", ...sheet("arm", arm, ARM_OF) }} />}
+      <div aria-hidden="true" style={{ position: "absolute", left: 0, top: px(150), width: "100%", height: px(280), backgroundImage: `url(${ART}gloss.webp)`, backgroundSize: "100% 100%", mixBlendMode: "screen", pointerEvents: "none", visibility: rock ? "hidden" : "visible", clipPath: `inset(${px(14)} ${px(36)} ${px(17)})` }} />
       {(quiet || broken) && <div data-tv="" onPointerDown={touch} style={{ position: "absolute", inset: 0 }} />}
-      {broken && <button onClick={onFix} className="sr-only">Slap the TV to fix it</button>}
+      {broken && <button onClick={onFix} className="sr-only">Hit the TV to fix it</button>}
     </div>
   );
 }

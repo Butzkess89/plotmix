@@ -73,16 +73,18 @@ test.describe('3. The usher', () => {
   })
 })
 
+// Owner direction 2026-12-30: a game starts with the TV switching on; curtains are for the end screen.
 test.describe('Curtains (owner request 2026-10-26)', () => {
   const curtainsDrawn = (page) => page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.animation.includes('curtainLeft')))
-  test('open when a Standard game starts', async ({ page }) => {
+  test('not at the start of a game: the TV switches on instead', async ({ page }) => {
     await openMenu(page)
     await page.getByRole('button', { name: 'Standard Mode' }).click()
-    expect(await curtainsDrawn(page)).toBe(true)
+    expect(await curtainsDrawn(page)).toBe(false)
+    await expect(page.getByRole('status', { name: 'Tape change' })).toBeAttached()
   })
-  test('open when a saved game is resumed', async ({ page }) => {
-    await resumeStandardWithCards(page, [77])
-    expect(await curtainsDrawn(page)).toBe(true)
+  test('open on the end screen', async ({ page }) => {
+    await finishDaily(page)
+    await expect.poll(() => curtainsDrawn(page)).toBe(true)
   })
   test('reveal the final score at the end, long enough to read', async ({ page }) => {
     await finishDaily(page)
@@ -246,8 +248,8 @@ test.describe('Popcorn Panic feedback', () => {
   })
 })
 
-// Owner request 2026-10-26: the 3rd wrong guess brings the crowd back to boo and throw a tomato.
-test.describe('Tomato and boo', () => {
+// The 3rd wrong guess: the studio audience on the TV boos (the drawn tomato went on 2026-12-30).
+test.describe('Boo', () => {
   test('the 3rd wrong guess (not the 2nd) brings it, for under 3 seconds', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'zzqxwronga')
@@ -294,8 +296,8 @@ test.describe('Owner fixes 2026-10-26', () => {
   test('holiday weeks keep the curtains you chose (Emerald Green during Fright Week)', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-10-26T12:00:00'))
     await page.addInitScript(() => localStorage.setItem('plotmix_prizes', JSON.stringify({ won: ['silver'], best: 90, curtain: 'emerald' })))
-    await openMenu(page)
-    await page.getByRole('button', { name: 'Standard Mode' }).click()
+    await finishDaily(page)
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.animation.includes('curtainLeft')))).toBe(true)
     const bg = await page.evaluate(() => [...document.querySelectorAll('div')].find((d) => d.style.animation.includes('curtainLeft'))?.style.background || '')
     expect(bg).toContain('rgb(11, 74, 51)') // Emerald Green, not the orange Fright Week velvet
   })

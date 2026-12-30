@@ -200,12 +200,11 @@ test.describe('Reduce motion', () => {
     expect(await page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.animation.includes('curtainLeft')))).toBe(false)
   })
 
-  test('curtains open on the Daily and end screen otherwise', async ({ page }) => {
+  test('the Daily opens on the TV, without curtains, and never blocks typing', async ({ page }) => {
     await pinDailyDate(page)
     await openMenu(page)
     await page.getByRole('button', { name: 'Daily Challenge' }).click()
-    expect(await page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.animation.includes('curtainLeft')))).toBe(true)
-    // The curtains never block typing.
+    expect(await page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.animation.includes('curtainLeft')))).toBe(false)
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
     await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible()

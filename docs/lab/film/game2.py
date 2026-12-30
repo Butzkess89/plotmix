@@ -148,6 +148,41 @@ def deck(layout):
     light('AREA',(-4,-3,4.5),(0,0,0),150,(1,.78,.5),1.6);light('AREA',(5,-2.5,1.5),(1,0,0),110,(.08,.75,1),.8,3);light('AREA',(-5,-2.2,-1),(-1,0,0),70,(1,.08,.42),.8,3);light('AREA',(0,-4,5),(0,0,.5),60,(.2,.35,1),3)
     d=bpy.data.cameras.new('c');c=bpy.data.objects.new('c',d);bpy.context.collection.objects.link(c);d.type='ORTHO';d.sensor_fit='HORIZONTAL';d.ortho_scale=W;c.location=(0,-10,0);c.rotation_euler=(math.pi/2,0,0);sc.camera=c
     render(OUT+f'deck-{layout}.png',round(402*Q),round(168*Q),S)
+
+# --- 2026-12-30: no hands, no creatures. The set gets thumped by someone out of shot, and really rocks.
+POSE=[(-2.4,1.0),(1.3,-.55),(-.65,.32),(.25,-.14)]
+TVM={'case','trim','scr','hole','cream','rec','led','n1','tapeit','tape','film'}
+def tvM(i):
+    a=math.radians(POSE[i][0]);p=Vector((-2.8 if a<0 else 2.8,0,0));return Matrix.Translation(p)@Matrix.Rotation(-a,4,'Y')@Matrix.Translation(-p)
+def thump(i):
+    shop();lights();shot();mixed(-.8,5);bpy.context.view_layer.update()
+    for o in list(bpy.data.objects):
+        if o.type not in('MESH','CURVE'):continue
+        n=o.data.materials[0].name.split('.')[0] if o.data.materials and o.data.materials[0] else ''
+        if n in TVM or n.startswith('lmixed'):
+            w=o.matrix_world.copy()
+            if n=='n1':q=Vector((1.68,-.1,5.7));w=Matrix.Translation(q)@Matrix.Rotation(POSE[i][1]*.35,4,'Y')@Matrix.Rotation(-abs(POSE[i][1])*.5,4,'X')@Matrix.Translation(-q)@w
+            o.matrix_world=tvM(i)@w
+    dm=mat('dust',(.8,.75,.65),.9);q=random.Random(3)
+    for k in range(70 if i else 20):
+        ball(q.uniform(.006,.018),dm,(q.uniform(-2.8,2.8),q.uniform(-.5,.6),6.0+q.uniform(0,.35)-i*q.uniform(.1,.9)),sub=1)
+    sc.render.use_border=False;render(OUT+f'thump_{i}.png',round(CW*Q),round(CH*Q),S)
+def trophy(i):
+    shop();lights();shot();P=lambda q:cassette(q[:3],(0,0,q[3]),'blank.png');P(A_);P(B_)
+    x,lean=[(3.6,.0),(2.35,.13),(1.46,-.07),(1.55,0)][i]
+    marble=mat('marble',(.02,.02,.022),.12,coat=.8);t=marble.node_tree;n=t.nodes.new('ShaderNodeTexNoise');n.inputs['Scale'].default_value=1.1;n.inputs['Detail'].default_value=14;n.inputs['Distortion'].default_value=1.1;r=t.nodes.new('ShaderNodeValToRGB');r.color_ramp.elements[0].position=.505;r.color_ramp.elements[0].color=(.012,.012,.014,1);r.color_ramp.elements[1].position=.545;r.color_ramp.elements[1].color=(.012,.012,.014,1);e=r.color_ramp.elements.new(.525);e.color=(.2,.19,.18,1);c=t.nodes.new('ShaderNodeTexCoord');t.links.new(c.outputs['Object'],n.inputs['Vector']);t.links.new(n.outputs[0],r.inputs[0]);t.links.new(r.outputs[0],t.nodes['Principled BSDF'].inputs['Base Color'])
+    g=mat('gilt',(.83,.53,.17),.24,metal=1,wear=.13,bump=.05,scale=40);foil=mat('foil',(.42,.02,.05),.2,metal=1,bump=.9,scale=26)
+    def lathe(prof,m):
+        me=bpy.data.meshes.new('l');N=64;v=[(p[0]*math.cos(2*math.pi*k/N),p[0]*math.sin(2*math.pi*k/N),p[1]) for p in prof for k in range(N)];f=[(a*N+k,a*N+(k+1)%N,(a+1)*N+(k+1)%N,(a+1)*N+k) for a in range(len(prof)-1) for k in range(N)]
+        me.from_pydata(v,[],f);o=bpy.data.objects.new('l',me);bpy.context.collection.objects.link(o);me.materials.append(m)
+        for p in me.polygons:p.use_smooth=True
+        b=o.modifiers.new('b','BEVEL');b.width=.008;b.segments=2;b.limit_method='ANGLE';return o
+    ob=[box(1.12,.8,.46,marble,(0,0,.23),bev=.03),card(.86,.345,mat('plq',r=.45,metal=.12,img='plaque.png'),(0,-.409,.235)),lathe([(0,.46),(.3,.46),(.3,.5),(.24,.54),(.2,.56)],g),cyl(.17,.5,foil,(0,0,.8)),lathe([(.2,1.04),(.25,1.07),(.22,1.11),(.09,1.15),(.055,1.22),(.05,1.3),(.09,1.34),(.05,1.38),(.12,1.43),(.24,1.5),(.31,1.62),(.335,1.78),(.35,1.93),(.385,1.98),(.36,1.985),(.325,1.93),(.3,1.75),(.2,1.55),(0,1.5)],g)]
+    for s_ in(-1,1):ob.append(strand([(s_*.33,0,1.9),(s_*.5,0,1.95),(s_*.62,0,1.83),(s_*.55,0,1.66),(s_*.4,0,1.58),(s_*.27,0,1.56)],g,r=.03))
+    M=Matrix.Translation((x,-1.95,0))@Matrix.Rotation(-.16,4,'Z')@Matrix.Translation((-.5 if lean<0 else .5,0,0))@Matrix.Rotation(lean,4,'Y')@Matrix.Translation((.5 if lean<0 else -.5,0,0))@Matrix.Scale(1.12,4);bpy.context.view_layer.update()
+    for o in ob:o.matrix_world=M@o.matrix_world
+    y,h=REG['mouth'];sc.render.use_border=True;sc.render.use_crop_to_border=True;sc.render.border_min_x=0;sc.render.border_max_x=1;sc.render.border_max_y=1-y/CH;sc.render.border_min_y=1-(y+h)/CH
+    render(OUT+f'trophy_{i}.png',round(CW*Q),round(CH*Q),S)
 LAY={'a':[('hints',14,82),('guess',106,190),('skip',306,82)],'b':[('rew',12,76),('hints',96,76),('guess',180,126),('skip',314,76)],'c':[('hints',14,82),('guess',106,282)],'d':[('rew',12,76),('hints',96,76),('guess',180,126),('back',314,76)],'e':[('rew',12,76),('hints',96,76),('guess',180,210)]}
 def tile():
     m=[mat(f'tl{i}',(.66,.58,.42),.5,bump=.35,scale=20+i*7,wear=.12) for i in range(4)]
@@ -160,6 +195,12 @@ NAMES=[f'idle_{i}' for i in range(4)]+[f'eat_{i}' for i in range(23)]+[f'chew_{i
 if __name__=='__main__':
     if WHAT.startswith('deck'):deck(WHAT[-1])
     elif WHAT=='tile':tile()
+    elif WHAT[:5]=='thump':thump(int(WHAT[-1]))
+    elif WHAT[:6]=='trophy':trophy(int(WHAT[-1]))
+    elif WHAT=='rock':
+        shot()
+        for i in range(4):print('ROCK',[css(tvM(i)@Vector(v)) for v in((-2.175,-.13,5.37),(2.175,-.13,5.37),(2.175,-.13,2.07),(-2.175,-.13,2.07))])
+        print('ROCK',[css(v) for v in((-2.175,-.13,5.37),(2.175,-.13,5.37),(2.175,-.13,2.07),(-2.175,-.13,2.07))])
     elif WHAT.startswith('arm') or WHAT.startswith('toy'):
         lights();shot()
         for i in (range(14 if WHAT[:3]=='arm' else 8) if ':' not in WHAT else map(int,WHAT.split(':')[1].split(','))):(armshot if WHAT[:3]=='arm' else toy)(i)

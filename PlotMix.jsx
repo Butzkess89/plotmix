@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useLayoutEffect, useRef, useCallback, forwardRef, useImperativeHandle, useId, Fragment } from "react";
 import lottie from "lottie-web";
-import { ComboStage, ComboPlot, ComboStatus, ComboDeck, ComboReceipt, ComboAsk, preloadCombo, nextShow, pickLine, Leader, DECK_H, SHOP_BG, VT, px, key, NO_LINES, LOST_LINES, FREE_LINES, FLAWLESS_LINES, SLAPPED_LINES } from "./Combo.jsx";
+import { ComboStage, ComboPlot, ComboStatus, ComboDeck, ComboReceipt, ComboAsk, preloadCombo, nextShow, warmShow, pickLine, Clip, DECK_H, SHOP_BG, VT, px, key, NO_LINES, LOST_LINES, FREE_LINES, FLAWLESS_LINES, SLAPPED_LINES } from "./Combo.jsx";
 
 // 
 // MASTER DECK
@@ -2044,6 +2044,18 @@ const SFX = {
   whirr: () => { for (let i = 0; i < 12; i++) playTone(420 + i * 55, "sawtooth", 0.08, 0.022, i * 0.075); playNoise(0.95, 0.08, 0, { type: "highpass", from: 1600, to: 3800, q: 0.6 }, 0.03); },
   tvOff: () => { playTone(1400, "sine", 0.3, 0.06); playNoise(0.05, 0.25, 0, { type: "lowpass", from: 1800, to: 300, q: 0.7 }, 0.001); },
   channel: () => { playNoise(0.04, 0.3, 0, { type: "bandpass", from: 1400, to: 900, q: 1.2 }, 0.001); playNoise(0.09, 0.1, 0.02, { type: "highpass", from: 1200, to: 3000, q: 0.5 }, 0.002); },
+  tvOn: () => { playTone(74, "sine", 0.16, 0.3); playNoise(0.04, 0.35, 0, { type: "lowpass", from: 2600, to: 400, q: 0.7 }, 0.001); playNoise(0.5, 0.05, 0.05, { type: "highpass", from: 5200, to: 7600, q: 0.6 }, 0.03); },
+  // A clip's soundtrack. Returns a way to stop it, for when the player skips.
+  clip: (name) => {
+    if (!isSoundOn()) return undefined;
+    const ctx = getACtx(); if (!ctx) return undefined;
+    let node = null, stopped = false;
+    fetch(`/tv/${name}.m4a`).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((buf) => {
+      if (stopped) return;
+      node = ctx.createBufferSource(); node.buffer = buf; const g = ctx.createGain(); g.gain.value = 0.8; node.connect(g); g.connect(ctx.destination); node.start();
+    }).catch(() => {});
+    return () => { stopped = true; try { node?.stop(); } catch { /* already over */ } };
+  },
   snow: () => { playNoise(2.3, 0.09, 0, { type: "highpass", from: 900, to: 1500, q: 0.4 }, 0.05); },
   print: () => { for (let i = 0; i < 9; i++) playNoise(0.045, 0.09, i * 0.088, { type: "highpass", from: 1900, to: 2600, q: 0.7 }, 0.002); },
   hint: () => {
@@ -2428,7 +2440,7 @@ const RESULT_FOOTER_BG = {
   backgroundImage: "none",
 };
 
-const COMBO_SFX = { clunk: () => SFX.clunk(), chomp: () => SFX.chomp(), mix: () => SFX.mix(), burp: () => SFX.tapeBurp(), print: () => SFX.print(), slap: () => SFX.slap(), boing: () => SFX.boing(), tone: (l) => SFX.tone(l), beep: (g) => SFX.leaderBeep(g), whirr: () => SFX.whirr(), off: () => SFX.tvOff(), click: () => SFX.channel() };
+const COMBO_SFX = { clunk: () => SFX.clunk(), chomp: () => SFX.chomp(), mix: () => SFX.mix(), burp: () => SFX.tapeBurp(), print: () => SFX.print(), slap: () => SFX.slap(), boing: () => SFX.boing(), tone: (l) => SFX.tone(l), beep: (g) => SFX.leaderBeep(g), whirr: () => SFX.whirr(), off: () => SFX.tvOff(), on: () => SFX.tvOn(), clip: (n) => SFX.clip(n), click: () => SFX.channel() };
 const BTN = {
   // Hot-pink "Guess" style — the primary call to action
   primary:   {background:T.pink, color:"#fff", border:`2px solid ${T.border}`, borderRadius:T.r, padding:"13px 28px", fontFamily:FONT_BUTTON, fontSize:T.sm, fontWeight:400, letterSpacing:"0.03em", textTransform:"uppercase", cursor:"pointer", transition:"transform 0.1s, box-shadow 0.1s", boxShadow:T.shadow, textShadow:T.textShadowSticker},
@@ -3636,7 +3648,7 @@ function FilmLeaderCountdown({onDone, reducedMotion=false}) {
   return (
     <div role="status" aria-label="Countdown" style={{position:"absolute",inset:0}}>
       <span className="sr-only">{n===0 ? "GO!" : n}</span>
-      <Leader n={n} ms={700}/>
+      <Clip name="count"/>
     </div>
   );
 }
@@ -3762,31 +3774,6 @@ function HolidayDecor({holiday, ornaments=true, reducedMotion=false}) {
 // Owner request 2026-10-26: the 3rd wrong guess on a card brings the crowd back to boo and throw
 // a tomato at the screen. 2.8 seconds, never blocks taps.
 const TOMATO_MS = 2800;
-function TomatoBoo() {
-  return (
-    <div role="status" aria-label="Boo" style={{position:"fixed",inset:0,zIndex:330,pointerEvents:"none",overflow:"hidden"}}>
-      {/* The splat stays on the "screen" a moment, dripping, then fades. */}
-      <div style={{position:"absolute",left:"50%",top:"34%",width:190,height:190,marginLeft:-95,marginTop:-95,animation:`tomatoSplat ${TOMATO_MS}ms ease both`}}>
-        <svg viewBox="0 0 200 200" width="190" height="190" aria-hidden="true">
-          <path d="M100 30 C120 34 128 18 140 30 C150 40 136 52 150 60 C168 66 186 58 184 78 C182 96 162 92 160 106 C158 120 178 130 166 146 C154 160 140 144 128 154 C116 164 118 184 100 182 C82 180 88 160 74 154 C60 148 48 166 36 152 C24 138 44 124 40 110 C36 96 14 98 16 80 C18 62 40 70 50 60 C60 50 48 36 62 28 C76 20 84 28 100 30 Z" fill="#D7261E" stroke="#7A0A10" strokeWidth="3"/>
-          <circle cx="58" cy="44" r="7" fill="#D7261E"/><circle cx="160" cy="48" r="5" fill="#D7261E"/><circle cx="176" cy="132" r="6" fill="#D7261E"/><circle cx="30" cy="120" r="5" fill="#D7261E"/>
-          <path d="M82 110 Q86 140 84 168 M118 116 Q120 136 119 150" stroke="#B3192C" strokeWidth="9" strokeLinecap="round" fill="none" style={{animation:`tomatoDrip ${TOMATO_MS}ms ease-in both`}}/>
-          <ellipse cx="86" cy="76" rx="18" ry="10" fill="#FF6B6B" opacity="0.6"/>
-          <path d="M92 92 l6 -10 6 10 M100 84 v-8" stroke="#2E7D32" strokeWidth="4" strokeLinecap="round" fill="none"/>
-        </svg>
-      </div>
-      {/* The tomato, thrown by a customer we never see. */}
-      <div style={{position:"absolute",left:"62%",bottom:40,width:44,height:44,marginLeft:-22,animation:"tomatoThrow 0.65s cubic-bezier(.3,.6,.5,1) 0.3s both"}}>
-        <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
-          <circle cx="22" cy="25" r="17" fill="#E4322B" stroke="#1C1D21" strokeWidth="2"/>
-          <path d="M22 9 l-6 -3 4 5 -8 1 8 2 -4 5 6 -4 6 4 -4 -5 8 -2 -8 -1 4 -5 Z" fill="#2E7D32" stroke="#1C1D21" strokeWidth="1"/>
-          <ellipse cx="15" cy="20" rx="4" ry="6" fill="#fff" opacity="0.35"/>
-        </svg>
-      </div>
-      <div style={{position:"absolute",left:"50%",bottom:178,transform:"translateX(-50%)",...WHITE_STICKER_TEXT,fontSize:34,color:"#FFB4B4",animation:`booShake ${TOMATO_MS}ms ease both`}}>BOO!</div>
-    </div>
-  );
-}
 
 // Owner request 2026-10-26: sit idle too long and the usher's flashlight sweeps across.
 const USHER_IDLE_MS = 30000;
@@ -3912,9 +3899,8 @@ function BadgeToast({badges, onDone}) {
   return (
     <div role="status" style={{position:"fixed",top:"max(6px, calc(100dvh - 868px))",left:"calc(50% - 1.5px)",transform:"translateX(-50%)",zIndex:520,pointerEvents:"none",display:"flex",flexDirection:"column",gap:6,alignItems:"center",animation:"badgeDrop 6.1s cubic-bezier(.3,1,.4,1) both"}} onAnimationEnd={e=>{ if (e.target===e.currentTarget && onDone) onDone(); }}>
       {badges.map(b=>(
-        <div key={b.id} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,width:"min(330px, calc(100vw - 24px))",minHeight:38,boxSizing:"border-box",padding:"6px 14px",background:"#FFD84D",border:"2px solid #1C1D21",borderRadius:12,boxShadow:"0 3px 0 #1C1D21",whiteSpace:"nowrap"}}>
-          <span style={{fontSize:18,lineHeight:1}}>{b.emoji}</span>
-          <span style={{fontFamily:FONT_FIGMA_STICKER,fontSize:11,color:"#1C1D21",textTransform:"uppercase"}}>{b.title || `Badge unlocked: ${b.name}`}</span>
+        <div key={b.id} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,width:"min(330px, calc(100vw - 24px))",minHeight:38,boxSizing:"border-box",padding:"6px 14px",background:"#0046C4",border:"3px solid #08080A",borderRadius:6,boxShadow:"0 5px 12px rgba(0,0,0,0.7)",whiteSpace:"nowrap"}}>
+          <span style={{fontFamily:VT,fontSize:22,lineHeight:1,color:"#E4E9FA",textShadow:"0 0 6px rgba(175,195,255,0.6)",textTransform:"uppercase"}}>{b.title || `Badge unlocked: ${b.name}`}</span>
         </div>
       ))}
     </div>
@@ -6218,11 +6204,22 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   const [audience,setAudience]=useState(null);     // {key, mood: "cheer"|"groan"}
   const [usher,setUsher]=useState(null);
   const [boo,setBoo]=useState(null); // 3rd wrong guess: the crowd boos and throws a tomato
+  const [themedWeek]=useState(()=>activeHoliday());
+  const [dailyLine]=useState(()=>mode.isDaily && !initialState ? pickRandom("trailer", themedWeek?.lines || TRAILER_OPENERS) : null);
   // The Combo's current move: eating, chewing, spitting out, swallowing, or just talking.
   const playIdRef=useRef(1);
-  const [play,setPlay]=useState(()=> initialState || mode.timeLimit ? null
-    : {id:1, name:"eat", delay: reducedMotion ? 0 : mode.isDaily ? 3200 : 1200});
+  const [play,setPlay]=useState(()=> reducedMotion || mode.timeLimit ? null
+    : initialState ? {id:1, name:"show", show:"on", next:"burp"}
+    : {id:1, name:"show", show:"on", next:"eat", ...(dailyLine ? {line:dailyLine, ms:2900} : {})});
   const act=(name,extra={})=>setPlay({id:++playIdRef.current, name, ...extra});
+  const skipShow=()=>setPlay(cur=>cur?.name==="show"&&cur.show!=="on"?{id:++playIdRef.current,name:"burp"}:cur?.name==="show"||cur?.name==="eat"?null:cur);
+  // What's on after this tape, chosen and fetched ahead of time.
+  const adAfterRef=useRef(1+Math.floor(Math.random()*3)), upNextRef=useRef("eat");
+  useEffect(()=>{
+    if(mode.timeLimit||mode.isDaily||reducedMotion) return;
+    upNextRef.current = cardIdx===adAfterRef.current && !readJSON("plotmix_force_show",null) ? "ad" : nextShow();
+    warmShow(upNextRef.current);
+  },[cardIdx]);
   const [receiptH,setReceiptH]=useState(0);
   // One screen, no scrolling. On short phones the shelf is cropped first; if that isn't enough the
   // tiles lie over the tape slot and step aside whenever the machine is busy with its mouth.
@@ -6259,8 +6256,6 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   // 5 in a row earns a Popcorn Panic play; on Next the player chooses to play it now or keep guessing.
   const [arcadeOffer,setArcadeOffer]=useState(null); // null | {stage:"ask"|"playing", badges}
   const badgeToastTimerRef=useRef(null);
-  const [themedWeek]=useState(()=>activeHoliday());
-  const [dailyLine]=useState(()=>mode.isDaily && !initialState ? pickRandom("trailer", themedWeek?.lines || TRAILER_OPENERS) : null);
 
   useEffect(() => {
     const invalidDeck = !Array.isArray(deck) || deck.length !== mode.roundCount;
@@ -6374,12 +6369,12 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
       comboRef.current=0;
       SFX.wrong();
       buzz([30,50,30]);
-      // The 3rd wrong guess on a card: the crowd boos and throws a tomato (instead of the clapper).
+      // The 3rd wrong guess on a card: the studio audience on the TV boos.
       const endsCard = guessPenalty(g, card) >= currentReward;
       if(wrongGuessCount+1 === 3 && !endsCard && !reducedMotion){
-        SFX.boo(); SFX.splat(0.95);
+        SFX.boo();
         setBoo({key:Date.now()});
-        act("chew",{say:["STOP",pickRandom("comboNo",NO_LINES)],hold:900});
+        act("chew",{say:["LIVE","BOO!","The studio audience has seen enough."],hold:1000});
       }
       // The next take, unless this miss spent the card's last points.
       else if(!endsCard){
@@ -6400,7 +6395,8 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
   const runCardSwap = (commit) => {
     commit();
     if (reducedMotion) return;
-    const show = mode.timeLimit ? "burp" : nextShow();
+    // The commercial runs once per game, somewhere after the first few tapes.
+    const show = mode.timeLimit ? "burp" : upNextRef.current;
     if (show === "burp" || show === "eat") act(show); else act("show", { show });
   };
 
@@ -6921,13 +6917,10 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
       )}
 
       {badgeToast && <BadgeToast key={badgeToast.map(b=>b.id).join("|")} badges={badgeToast} onDone={()=>setBadgeToast(null)}/>}
-      {/* Curtains open every time a game starts or is resumed (owner request 2026-10-26); the
-          Daily adds its trailer line. */}
-      {/* The player's chosen curtains (holidays don't change them; owner decision 2026-10-26). */}
-      <CurtainReveal line={dailyLine} reducedMotion={reducedMotion}/>
-
+      {/* A game starts with the set switching on (owner direction 2026-12-30: a real shop, a real TV).
+          The curtains the player has won now open on the end screen only. */}
       {usher && <span role="status" aria-label="Usher" className="sr-only">Still there?</span>}
-      {boo && <TomatoBoo key={boo.key}/>}
+      {boo && <span role="status" aria-label="Boo" className="sr-only">BOO!</span>}
 
       {/*  AUTO POPUP when round ends (never while rewinding/view-only)  */}
       {showingResult&&(
@@ -6976,14 +6969,14 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
       )}
 
       {!hideGameplayForResult&&(
-      <div onPointerDown={(e)=>{ if(play?.name==="eat" && !e.target.closest("button,input")) setPlay(null); }}
+      <div onPointerDown={(e)=>{ if((play?.name==="eat"||play?.name==="show") && !e.target.closest("button,input")) skipShow(); }}
         style={{position:"relative",transform:sceneLift?`translateY(${-sceneLift}px)`:"none",transition:reducedMotion||!sceneLift?"none":"transform 0.8s steps(9)"}}>
         {/* The shop, the machine and its screen sit behind; the tiles and typing box lie on the counter. */}
         <div style={{position:"absolute",left:0,right:0,top:crop?`calc(${px(crop)} * -1)`:0,overflow:"clip"}}>
           <ComboStage play={play} sfx={COMBO_SFX} reducedMotion={reducedMotion}
-            onDone={(q)=>{ if(q?.name==="fix") setBroken(false); setPlay(cur=>!cur||!q||cur.id!==q.id?cur:q.name==="show"?{id:++playIdRef.current,name:"burp"}:null); }}
+            onDone={(q)=>{ if(q?.name==="fix") setBroken(false); setPlay(cur=>!cur||!q||cur.id!==q.id?cur:q.name==="show"?{id:++playIdRef.current,name:q.next||"burp"}:null); }}
             rest={machineOut?"out":machineEmpty?"empty":"idle"} guts={wrongGuessCount} movies={card.movies} say={machineSays}
-            prize={flawless} thumbsDown={cardLost&&!viewOnly} broken={broken} onFix={fixTv} top={broken?"HELP. SNOW.":"PLAY"}
+            prize={flawless} broken={broken} onFix={fixTv} top={broken?"HELP. SNOW.":"PLAY"}
             overlay={countingDown?<FilmLeaderCountdown reducedMotion={reducedMotion} onDone={()=>setCountingDown(false)}/>:null}
             clock={mode.timeLimit>0?`${Math.floor(timeLeft/60)}:${String(timeLeft%60).padStart(2,"0")}`:"3:07 AM"}
             clockLabel={mode.timeLimit>0?"Time left":undefined} clockAlarm={mode.timeLimit>0&&timeLeft<=10&&timeLeft>0}
@@ -7038,7 +7031,7 @@ function GameScreen({mode,deck,initialState,onQuit,onComplete,reducedMotion=fals
 
       {/* The deck: typing window and keys, fixed under the player's thumbs. */}
       {showFooterBar&&(
-        <div ref={footerBarRef} style={{position:"fixed",bottom:0,left:0,right:0,zIndex:60,paddingBottom:"env(safe-area-inset-bottom, 0px)",background:"#0A0A0C",transform:kb?`translateY(${-kb}px)`:"none"}}>
+        <div ref={footerBarRef} onKeyDownCapture={(e)=>{ if(play?.name==="show"&&e.key.length===1) skipShow(); }} style={{position:"fixed",bottom:0,left:0,right:0,zIndex:60,paddingBottom:"env(safe-area-inset-bottom, 0px)",background:"#0A0A0C",transform:kb?`translateY(${-kb}px)`:"none"}}>
           <ComboDeck keys={{
             rewind:showRewindButton?{label:"Rewind to previous card",onClick:()=>canRewind&&goToCard(activeIdx-1),disabled:!canRewind||showSkipConfirm||showHints}:null,
             hints:{label:viewOnly?"Hints unavailable in view-only":"Open hints",onClick:()=>{ if(viewOnly) return; SFX.page(); setShowHints(true); },disabled:viewOnly},

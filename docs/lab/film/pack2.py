@@ -8,7 +8,7 @@ def sheet(n,c,q=80,out=None,alpha=False,size=None):
     o.save(f'{O}{out or n}.webp',quality=q,method=6)
 if __name__=='__main__':
     for n,c in [('eat',23),('chew',5),('spit',10),('gulp',7)]:sheet(n,c)
-    sheet('arm',14,82,alpha=True);sheet('toy',8,86,alpha=True)
+    sheet('thump',4,80);sheet('trophy',4,84)
     for a,b in [('idle_0','idle-0'),('idle_1','idle-1'),('idle_2','idle-2'),('idle_3','idle-3'),('spit_9','out'),('plate','shop'),('gloss','gloss'),('tiles','tiles')]+[(f'deck-{l}',)*2 for l in 'abcde']:
         if os.path.exists(f'{G}{a}.png'):
             m=Image.open(f'{G}{a}.png');m=m.convert('RGBA' if a=='tiles' else 'RGB')

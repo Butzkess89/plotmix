@@ -61,7 +61,7 @@ test.describe('The Combo', () => {
     })
   }
 
-  for (const show of ['leader', 'bars', 'standby', 'surf', 'rewind', 'off', 'hold', 'eat']) {
+  for (const show of ['leader', 'bars', 'card', 'ident', 'shop', 'weather', 'rewind', 'off', 'ad', 'eat']) {
     test(`between tapes: "${show}" plays on the TV and leaves the next plot readable`, async ({ page }) => {
       await page.addInitScript((s) => localStorage.setItem('plotmix_force_show', JSON.stringify(s)), show)
       await resumeStandardWithCards(page, [77, 1])
@@ -69,28 +69,68 @@ test.describe('The Combo', () => {
       await page.getByRole('button', { name: 'Next' }).click()
       await expect(page.getByRole('status', { name: 'Tape change' })).toBeAttached()
       await expect(guessInput(page)).toBeEnabled()
-      await expect(move(page, 'rest')).toBeAttached({ timeout: 6_000 })
+      await expect(move(page, 'rest')).toBeAttached({ timeout: 11_000 })
       await expect(page.getByText(card(1).mashedPlot)).toBeVisible()
     })
   }
 
-  test('nothing repeats within the last three interludes', async ({ page }) => {
-    await openMenu(page)
-    const seen = await page.evaluate(() => window.__nextShow ? Array.from({ length: 60 }, () => window.__nextShow()) : [])
-    expect(seen.length).toBe(60)
-    for (let i = 1; i < seen.length; i++) expect(seen.slice(Math.max(0, i - 3), i)).not.toContain(seen[i])
-    expect(new Set(seen).size).toBe(8)
+  test('every clip has its picture and its sound, and stays small', async ({ request }) => {
+    for (const c of ['leader', 'bars', 'card', 'ident', 'shop', 'weather', 'rewind', 'ad']) {
+      const v = await request.get(`/tv/${c}.mp4`), a = await request.get(`/tv/${c}.m4a`)
+      expect(v.headers()['content-type']).toContain('video'); expect(a.ok()).toBe(true)
+      expect((await v.body()).length).toBeLessThan(700_000)
+    }
   })
 
-  test('static: a slap brings the picture back', async ({ page }) => {
+  for (const how of ['tap', 'typing']) {
+    test(`the commercial can be skipped by ${how}`, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('plotmix_force_show', '"ad"'))
+      await resumeStandardWithCards(page, [77, 1])
+      await submitGuess(page, card(77).mashedTitle)
+      await page.getByRole('button', { name: 'Next' }).click()
+      await expect(page.locator('[data-clip="ad"]')).toBeAttached()
+      if (how === 'tap') await page.mouse.click(200, 280)
+      else await guessInput(page).pressSequentially('sh')
+      await expect(page.locator('[data-clip="ad"]')).toHaveCount(0, { timeout: 1_500 })
+      await expect(move(page, 'rest')).toBeAttached({ timeout: 2_000 })
+      if (how === 'typing') await expect(guessInput(page)).toHaveValue(/sh/i)
+    })
+  }
+
+  test('the commercial runs exactly once in a game, after tape 2, 3 or 4', async ({ page }) => {
+    test.setTimeout(120_000)
+    const ids = [77, 1, 33, 57, 41], seen = []
+    await resumeStandardWithCards(page, ids)
+    for (let i = 0; i < 5; i++) {
+      await submitGuess(page, card(ids[i]).mashedTitle)
+      if (i === 4) break
+      await page.getByRole('button', { name: 'Next' }).click()
+      await page.waitForTimeout(250)
+      seen.push(await page.locator('[data-clip="ad"]').count())
+      await page.mouse.click(200, 280)
+      await page.waitForTimeout(700)
+    }
+    expect(seen.reduce((a, b) => a + b, 0)).toBe(1)
+    expect(seen[0]).toBe(0)
+  })
+
+  test('nothing repeats within the last three interludes', async ({ page }) => {
+    await openMenu(page)
+    const seen = await page.evaluate(() => Array.from({ length: 80 }, () => window.__nextShow()))
+    for (let i = 1; i < seen.length; i++) expect(seen.slice(Math.max(0, i - 3), i)).not.toContain(seen[i])
+    expect(new Set(seen).size).toBe(9)
+    expect(seen).not.toContain('ad') // scheduled separately
+  })
+
+  test('static: a thump brings the picture back', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('plotmix_force_static', 'true'))
     await resumeStandardWithCards(page, [77])
-    const slap = page.getByRole('button', { name: 'Slap the TV to fix it' })
-    await expect(slap).toBeAttached({ timeout: 10_000 })
+    const hit = page.getByRole('button', { name: 'Hit the TV to fix it' })
+    await expect(hit).toBeAttached({ timeout: 10_000 })
     await expect(guessInput(page)).toBeEnabled() // never blocks a guess
-    await page.mouse.click(200, 280) // the player can do the slapping
-    await expect(page.locator('[data-arm]')).toBeAttached()
-    await expect(slap).toHaveCount(0, { timeout: 6_000 })
+    await page.mouse.click(200, 280) // the player can do it
+    await expect(page.locator('[data-thump]')).toBeAttached()
+    await expect(hit).toHaveCount(0, { timeout: 6_000 })
     await expect(page.getByText(card(77).mashedPlot)).toBeVisible()
   })
 
@@ -99,21 +139,21 @@ test.describe('The Combo', () => {
     await openMenu(page)
     await startMode(page, 'speedrun')
     await page.waitForTimeout(7_000)
-    await expect(page.getByRole('button', { name: 'Slap the TV to fix it' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Hit the TV to fix it' })).toHaveCount(0)
   })
 
-  test('a flawless solve earns the prize', async ({ page }) => {
+  test('a flawless solve earns the trophy', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, card(77).mashedTitle)
-    await expect(page.locator('[data-toy]')).toBeVisible()
+    await expect(page.locator('[data-trophy]')).toBeVisible()
   })
 
-  test('an ordinary solve does not earn the prize', async ({ page }) => {
+  test('an ordinary solve does not earn the trophy', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'zzqxwrong')
     await submitGuess(page, card(77).mashedTitle)
     await expect(page.getByRole('button', { name: /^(Next|Finish)$/ })).toBeVisible()
-    await expect(page.locator('[data-toy]')).toHaveCount(0)
+    await expect(page.locator('[data-trophy]')).toHaveCount(0)
   })
 
   test('poking the TV makes it complain', async ({ page }) => {
