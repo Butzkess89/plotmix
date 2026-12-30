@@ -18,25 +18,33 @@ talks, its slot is its mouth.**
 - Controls belong to the photograph: the deck and the letter tiles are rendered. Don't put web buttons over the shot.
 - `PlotMix.jsx` still owns rules, scoring, saves and wording. None of those changed.
 
+## The rule (owner, 2026-12-30)
+**It must feel like a real shop and a real television in 1991.** No cartoon or 3D-film characters, no creatures,
+no hands unless they are truly photorealistic. Stop-motion movement of real objects is welcome. If something
+can't be made believable, leave it out.
+
 ## Round map
-| Moment | What the machine does |
+| Moment | What happens |
 |---|---|
-| First tape | Eats two movies, burps the mix. A tap skips it. |
-| Between tapes | One of eight, never one of the last three: countdown leader, colour bars, goose test card, channel surfing, rewind, switching itself off, rolling picture, or a meal. Speed Run only burps, because the clock is running. |
-| Wrong guess | Chews, refuses. More film spills out with each miss. |
-| One movie named | "OK. THAT'S ONE." |
-| Static, once per game | The picture goes to snow; a gloved arm slaps the set. Tapping the TV slaps it sooner. Never while typing, in Speed Run, or with reduced motion. |
-| Tapped | Complains in its top corner. Left alone, it mutters there. Never over the plot. |
-| Solved | Spits out both movies, labelled, and prints a receipt. |
-| Flawless (first guess, no hints) | Also hands over the shop's one prize. |
-| Lost | Swallows them. The arm gives a thumbs-down. |
+| Start | The set switches on. (Won curtains now open on the end screen only.) |
+| First tape | It eats two movies and burps the mix. A tap skips it. |
+| Between tapes | Never one of the last three: a meal, countdown leader, colour bars, test card, Channel 37 ident, shopping channel, weather, rewind, or the set cutting out. Speed Run only burps. |
+| Commercial | The owner's dinosaur toy ad, once per Standard game after tape 2, 3 or 4. A tap or typing skips it. |
+| Static, once per game | Somebody unseen thumps the set and it rocks. Tapping the TV does it sooner. Never while typing, in Speed Run, or with reduced motion. |
+| Wrong guess | Chews and refuses. The third time, a studio audience boos. |
+| Solved | Spits out both movies and prints a receipt. Flawless adds a brass trophy: "1st PLACE OF 1". |
+| Lost | Swallows them. |
+
+## Adding a clip
+Put footage through `docs/lab/film/tape.py` (480x360, 20 fps, VHS wear) into `public/tv/NAME.mp4`, its sound
+through `tvsound.py` into `NAME.m4a`, then add one line to `SHOWS` and `POOL` in `ComboShows.jsx`.
 
 ## Rights (checked 2026-12-30; not legal advice)
-- **No troll dolls.** Their US copyright was restored (Troll Co. v. Uneeda, 2d Cir. 2007) and DreamWorks bought the
-  brand. Our prize is an original: purple, one eye, one tooth, green tape for hair, a "NOT BAD" medal.
-- Colour bars, countdown leaders and "please stand by" are generic. Ours are drawn from scratch.
-- **Not the Indian-head card.** It is described as public domain in the US, but that isn't certain everywhere, and
-  the portrait is a poor fit. Ours has a goose.
+- No troll dolls (US copyright restored; brand owned by DreamWorks). No Indian-head card.
+- Colour bars, leaders and "please stand by" are generic; ours are drawn from scratch.
+- "DINOMIGHT" has been a registered trademark before. The ones found are dead: a computer-game
+  filing abandoned 1998, a registration cancelled 2005, a toy filing abandoned 2023. Only a quick search was done;
+  someone may still use the name unregistered. Get it checked before release, or change it.
 
 ## Still in the old look
-Home, end screen, Popcorn Panic, onboarding, streak offer, badges.
+Home, end screen, Popcorn Panic, onboarding, streak offer.
