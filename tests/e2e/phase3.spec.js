@@ -59,15 +59,15 @@ test.describe('3A-3 how a run ends, Play Again, Speed Run countdown', () => {
   async function skipCard(page) {
     await page.getByRole('button', { name: 'Skip card' }).click()
     await page.getByRole('button', { name: 'Skip It' }).click()
-    await page.getByRole('button', { name: /^(Next|Finish)$/ }).click()
+    await page.getByRole('button', { name: /^(Next tape|Clock out)$/ }).click()
   }
   async function solvePerfectly(page) {
     const card = await currentCard(page, 'standard')
     await submitGuess(page, card.mashedTitle)
-    const next = page.getByRole('button', { name: /^(Next|Finish)$/ })
+    const next = page.getByRole('button', { name: /^(Next tape|Clock out)$/ })
     await expect(next).toBeVisible()
     // Since 2026-10-25, 5 in a row offers Popcorn Panic; these tests continue to the next card.
-    const offer = page.getByRole('button', { name: 'Continue to the next PlotMix' })
+    const offer = page.getByRole('button', { name: 'Keep working' })
     if (await offer.isVisible().catch(() => false)) await offer.click()
     else await next.click()
   }
@@ -78,12 +78,12 @@ test.describe('3A-3 how a run ends, Play Again, Speed Run countdown', () => {
     for (let i = 0; i < 6; i++) await skipCard(page)
     expect((await waitForSave(page, 'standard', (s) => s.cardIdx === 6)).budget).toBe(10)
     for (let i = 0; i < 10; i++) await submitGuess(page, `zzqxwrong${i}`)
-    await expect(page.getByRole('img', { name: 'Cancelled' })).toBeVisible()
-    await page.getByRole('button', { name: 'Finish' }).click()
-    await expect(page.getByText('The End')).toBeVisible()
+    await expect(page.getByRole('status', { name: 'Result' }).getByText("YOU'RE FIRED.")).toBeVisible()
+    await page.getByRole('button', { name: 'Clock out' }).click()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
     expect((await readSaves(page)).standard).toBeUndefined() // the finished run is not resumable
 
-    await page.getByRole('button', { name: 'Play Again' }).click()
+    await page.getByRole('button', { name: 'New shift' }).click()
     const fresh = await waitForSave(page, 'standard')
     expect(fresh).toMatchObject({ cardIdx: 0, budget: 10, totalScore: 0, results: [] })
   })
@@ -92,19 +92,19 @@ test.describe('3A-3 how a run ends, Play Again, Speed Run countdown', () => {
     await openMenu(page)
     await startMode(page, 'standard')
     for (let i = 0; i < 10; i++) await solvePerfectly(page)
-    await expect(page.getByText('The End')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
     await expect(page.getByText('10', { exact: true }).first()).toBeVisible() // 10 films released
   })
 
-  test('only a clean solve earns $20M back, and never past the $100M max (owner decision 2026-11-05)', async ({ page }) => {
+  test('only a clean solve earns $20 back, and never past the $100 max (owner decision 2026-11-05)', async ({ page }) => {
     await openMenu(page)
     await startMode(page, 'standard')
-    await solvePerfectly(page) // already at the $100M max: nothing extra
+    await solvePerfectly(page) // already at the $100 max: nothing extra
     expect((await waitForSave(page, 'standard', (s) => s.cardIdx === 1)).budget).toBe(10)
-    await submitGuess(page, 'zzqxwrong') // -$10M, so this solve is not clean and earns nothing
+    await submitGuess(page, 'zzqxwrong') // -$10, so this solve is not clean and earns nothing
     await solvePerfectly(page)
     expect((await waitForSave(page, 'standard', (s) => s.cardIdx === 2)).budget).toBe(9)
-    await solvePerfectly(page) // clean: +$20M, capped back at $100M
+    await solvePerfectly(page) // clean: +$20, capped back at $100
     expect((await waitForSave(page, 'standard', (s) => s.cardIdx === 3)).budget).toBe(10)
     await skipCard(page)
     expect((await waitForSave(page, 'standard', (s) => s.cardIdx === 4)).budget).toBe(10)
@@ -119,10 +119,10 @@ test.describe('3A-3 how a run ends, Play Again, Speed Run countdown', () => {
     await expect(page.getByText('0:50', { exact: true })).toBeVisible()
     await page.clock.runFor(51_000)
     // Running out of time ends the run (owner decision 2026-10-26).
-    await expect(page.getByText("Time's Up!")).toBeVisible()
-    await page.getByRole('button', { name: 'Finish' }).click()
+    await expect(page.getByRole('status', { name: 'Result' })).toBeVisible()
+    await page.getByRole('button', { name: 'Clock out' }).click()
     await page.clock.runFor(1_000)
-    await expect(page.getByText('The End')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
   })
 })
 
@@ -133,13 +133,13 @@ test.describe('3A-2 earlier cards are view-only on rewind (owner decision B, 202
     await startMode(page, 'speedrun')
     const card = await currentCard(page, 'speedrun')
     await submitGuess(page, card.mashedTitle) // card 1 solved
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next tape' }).click()
     await page.clock.runFor(1_500)
     await waitForSave(page, 'speedrun', (s) => s.cardIdx === 1)
     await page.clock.runFor(61_000) // card 2 times out
-    await page.getByRole('button', { name: 'Finish' }).click()
+    await page.getByRole('button', { name: 'Clock out' }).click()
     await page.clock.runFor(1_500)
-    await expect(page.getByText('The End')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
     expect((await readSaves(page)).speedrun).toBeUndefined()
   })
 

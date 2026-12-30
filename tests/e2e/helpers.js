@@ -73,8 +73,8 @@ export async function waitForSave(page, modeId, predicate = () => true) {
 // box opens with the result, and on slow engines it can open just after Next is tapped, so
 // keep choosing "Continue" or "Next" until the save shows the next card.
 export async function continueToCard(page, modeId, nextIdx) {
-  const offer = page.getByRole('button', { name: 'Continue to the next PlotMix' })
-  const next = page.getByRole('button', { name: /^(Next|Finish)$/ })
+  const offer = page.getByRole('button', { name: 'Keep working' })
+  const next = page.getByRole('button', { name: /^(Next tape|Clock out)$/ })
   await expect(async () => {
     if (((await readSaves(page))[modeId] || {}).cardIdx === nextIdx) return
     if (await offer.isVisible()) await offer.click({ timeout: 2_000 })
@@ -88,7 +88,7 @@ export async function currentCard(page, modeId) {
   return session.deck[session.cardIdx]
 }
 
-export const pointsCounter = (page) => page.getByText(/^\$\d+M$/)
+export const pointsCounter = (page) => page.getByText(/^\$\d+$/)
 
 // The card list, read straight from PlotMix.jsx (same method as tests/data/deck-check.mjs).
 // Tests run from the project root, where playwright.config.js lives.

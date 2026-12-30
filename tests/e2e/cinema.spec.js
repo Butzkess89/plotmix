@@ -6,7 +6,7 @@ import {
   openMenu, startMode, submitGuess, guessInput, currentCard, pinDailyDate, resumeStandardWithCards, waitForSave, readDeck, continueToCard,
 } from './helpers.js'
 
-const nextButton = (page) => page.getByRole('button', { name: 'Next' })
+const nextButton = (page) => page.getByRole('button', { name: 'Next tape' })
 const readBadges = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('plotmix_badges') || '[]'))
 
 async function finishDailyPerfectly(page) {
@@ -15,8 +15,8 @@ async function finishDailyPerfectly(page) {
   await startMode(page, 'daily')
   const card = await currentCard(page, 'daily')
   await submitGuess(page, card.mashedTitle)
-  await page.getByRole('button', { name: 'Finish' }).click()
-  await expect(page.getByText('The End')).toBeVisible()
+  await page.getByRole('button', { name: 'Clock out' }).click()
+  await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
 }
 
 test.describe('Speed Run film-leader countdown', () => {
@@ -36,9 +36,9 @@ test.describe('Clapperboard on a wrong guess', () => {
   test('shows the next take number with a director\'s note', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'zzqxwrong')
-    await expect(page.getByText('Take 2')).toBeVisible()
+    await expect(page.getByText('Bite 2')).toBeVisible()
     await submitGuess(page, 'zzqxwrongb')
-    await expect(page.getByText('Take 3')).toBeVisible()
+    await expect(page.getByText('Bite 3')).toBeVisible()
   })
 })
 
@@ -65,10 +65,10 @@ test.describe('Typing box on phones', () => {
 })
 
 test.describe('Skip confirmation joke', () => {
-  test('asks whether you want to walk out of the theatre', async ({ page }) => {
+  test('asks before the tape goes in the Lost & Found', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await page.getByRole('button', { name: 'Skip card' }).click()
-    await expect(page.getByText('Walk out of the theatre? No refunds.')).toBeVisible()
+    await expect(page.getByText('It goes in the Lost & Found. Nobody ever checks the Lost & Found.')).toBeVisible()
   })
 })
 
@@ -76,7 +76,7 @@ test.describe('Badges', () => {
   test('a first no-hint solve unlocks Director\'s Cut, once', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'The Nightmare Before Christmas Story')
-    await expect(page.getByText("Badge unlocked: Director's Cut")).toBeVisible()
+    await expect(page.getByText("New pin: Didn't Call Anyone")).toBeVisible()
     expect(await readBadges(page)).toEqual(['directorsCut'])
   })
 
@@ -84,7 +84,7 @@ test.describe('Badges', () => {
     await resumeStandardWithCards(page, [77])
     for (let i = 0; i < 9; i++) await submitGuess(page, `zzqxwrong${'abcdefghi'[i]}`)
     await submitGuess(page, 'The Nightmare Before Christmas Story')
-    await expect(page.getByText('Badge unlocked: Plot Twist')).toBeVisible()
+    await expect(page.getByText('New pin: Bus Fare Home')).toBeVisible()
     expect(await readBadges(page)).toContain('plotTwist')
   })
 })
@@ -92,12 +92,11 @@ test.describe('Badges', () => {
 test.describe('End screen extras', () => {
   test('a perfect Daily is rated G, reviewed and credited, with the badge on the shelf', async ({ page }) => {
     await finishDailyPerfectly(page)
-    await expect(page.getByLabel("Rated G: Got 'Em All")).toBeVisible()
-    await expect(page.getByLabel('5 out of 5 stars')).toBeVisible()
-    await expect(page.getByLabel('Credits')).toContainText('Starring')
-    await expect(page.getByLabel('Credits')).toContainText('No films were harmed in the making of this mashup.')
-    await expect(page.getByRole('button', { name: "Badge: Director's Cut" })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Badge: Plot Twist (locked)' })).toBeVisible()
+    await expect(page.getByLabel("Shift grade A: Full shelf")).toBeVisible()
+    await expect(page.getByLabel('Tapes returned')).toHaveText('1 of 1')
+    await expect(page.getByLabel('Security camera')).toContainText('Nothing embarrassing.')
+    await expect(page.getByRole('button', { name: "Badge: Didn't Call Anyone" })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Badge: Bus Fare Home (locked)' })).toBeVisible()
     // The share text is unchanged by the extras.
     await expect(page.getByRole('button', { name: /^(Share|Copy)$/ })).toBeVisible()
   })
@@ -107,14 +106,14 @@ test.describe('End screen extras', () => {
     await openMenu(page)
     await startMode(page, 'daily')
     for (let i = 0; i < 10; i++) await submitGuess(page, `zzqxwrong${'abcdefghij'[i]}`)
-    await page.getByRole('button', { name: 'Finish' }).click()
-    await expect(page.getByText('The End')).toBeVisible()
-    await expect(page.getByLabel('Rated R: Rough Night')).toBeVisible()
+    await page.getByRole('button', { name: 'Clock out' }).click()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
+    await expect(page.getByLabel('Shift grade F: Fired')).toBeVisible()
     expect(await readBadges(page)).toContain('straightToVideo')
   })
 })
 
-test.describe('Gold Lamé curtains: 3 perfect Dailies in a row, or one perfect run (owner decisions 2026-10-25/26)', () => {
+test.describe('The gold neon (once Gold Lamé curtains): 3 perfect Dailies in a row, or one perfect run (owner decisions 2026-10-25/26)', () => {
   // Seed the perfect-Daily run as of yesterday, then play today's Daily.
   async function playDaily(page, { before, perfect }) {
     await pinDailyDate(page)
@@ -128,8 +127,8 @@ test.describe('Gold Lamé curtains: 3 perfect Dailies in a row, or one perfect r
     const card = await currentCard(page, 'daily')
     if (!perfect) await submitGuess(page, 'zzqxwrong')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Finish' }).click()
-    await expect(page.getByText('The End')).toBeVisible()
+    await page.getByRole('button', { name: 'Clock out' }).click()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
   }
   const won = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('plotmix_prizes') || '{"won":[]}').won)
 
@@ -141,7 +140,7 @@ test.describe('Gold Lamé curtains: 3 perfect Dailies in a row, or one perfect r
 
   test('the third perfect Daily in a row unlocks them', async ({ page }) => {
     await playDaily(page, { before: 2, perfect: true })
-    await expect(page.getByLabel('Gold curtains')).toHaveText('✨ 3 perfect Dailies in a row: Gold Lamé curtains unlocked!')
+    await expect(page.getByLabel('Gold colour')).toHaveText('3 perfect Dailies in a row: you won the gold colour!')
     expect(await won(page)).toContain('perfectDaily3')
   })
 
@@ -157,24 +156,23 @@ test.describe('Gold Lamé curtains: 3 perfect Dailies in a row, or one perfect r
         await page.getByRole('button', { name: 'Close hints' }).click()
       }
       await submitGuess(page, card.mashedTitle)
-      const go = page.getByRole('button', { name: /^(Next|Finish|Continue to the next PlotMix)$/ })
+      const go = page.getByRole('button', { name: /^(Next tape|Clock out|Keep working)$/ })
       await expect(go.first()).toBeVisible()
       if (i < ids.length - 1) await continueToCard(page, 'standard', i + 1)
       else {
         await page.waitForTimeout(300) // the 5-in-a-row offer, if any, appears with the result
-        const offer = page.getByRole('button', { name: 'Continue to the next PlotMix' })
+        const offer = page.getByRole('button', { name: 'Keep working' })
         if (await offer.isVisible()) await offer.click()
-        else await page.getByRole('button', { name: 'Finish' }).click()
+        else await page.getByRole('button', { name: 'Clock out' }).click()
       }
     }
-    await expect(page.getByText('The End')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
   }
 
   test('a perfect Standard run (no hints, no mistakes) also unlocks them', async ({ page }) => {
     test.setTimeout(240_000)
     await playStandardRun(page)
-    await expect(page.getByLabel('Perfect run')).toHaveText('✨ A perfect run: no hints, no mistakes! Gold Lamé curtains unlocked!')
-    await expect(page.getByLabel('Camera flashes')).toBeAttached() // red-carpet flashes (owner request 2026-10-26)
+    await expect(page.getByLabel('Perfect run')).toHaveText('A perfect shift: no hints, no mistakes. You also won the gold colour.')
     expect(await won(page)).toContain('perfectDaily3')
   })
 
@@ -207,7 +205,7 @@ test.describe('Reduce motion', () => {
     expect(await page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.animation.includes('curtainLeft')))).toBe(false)
     const card = await currentCard(page, 'daily')
     await submitGuess(page, card.mashedTitle)
-    await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Clock out' })).toBeVisible()
   })
 })
 

@@ -49,11 +49,12 @@ function useSteps(list, onStep) {
   return list[i][1];
 }
 function PowerOn({ sfx }) { return <Tube mode={useSteps([[480, "dark"], [300, "open"], [0, "clear"]], (i) => i === 1 && sfx.on?.())} />; }
+function PunchIn({ sfx }) { return <Tube mode={useSteps([[1700, "dark"], [300, "open"], [0, "clear"]], (i) => i === 1 && sfx.on?.())} />; }
 function OffOn({ sfx }) { return <Tube mode={useSteps([[330, "close"], [380, "dot"], [520, "dark"], [300, "open"], [0, "clear"]], (i) => i === 0 ? sfx.off?.() : i === 3 && sfx.on?.())} />; }
 
 const clip = (name) => ({ sfx }) => <Clip name={name} sfx={sfx} />;
 export const SHOWS = {
-  on: [PowerOn, 850], off: [OffOn, 1600], ad: [clip("ad"), 7800], leader: [clip("leader"), 1500], bars: [clip("bars"), 1700], card: [clip("card"), 1700],
+  on: [PowerOn, 850], punch: [PunchIn, 2070], fired: [clip("fired"), 3300], off: [OffOn, 1600], ad: [clip("ad"), 7800], leader: [clip("leader"), 1500], bars: [clip("bars"), 1700], card: [clip("card"), 1700],
   ident: [clip("ident"), 2200], shop: [clip("shop"), 2350], weather: [clip("weather"), 2050], rewind: [clip("rewind"), 1300],
 };
 const POOL = ["eat", "off", "leader", "bars", "card", "ident", "shop", "weather", "rewind"];
@@ -68,5 +69,5 @@ export function nextShow() {
   return k;
 }
 // Fetch a clip ahead of time so it starts at once.
-export function warmShow(k) { if (SHOWS[k] && !["on", "off"].includes(k)) fetch(`/tv/${k}.mp4`).catch(() => {}); }
+export function warmShow(k) { if (SHOWS[k] && !["on", "off", "punch"].includes(k)) fetch(`/tv/${k}.mp4`).catch(() => {}); }
 if (typeof window !== "undefined") window.__nextShow = nextShow; // lets the tests sample the picker

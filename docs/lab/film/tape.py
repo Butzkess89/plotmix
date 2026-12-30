@@ -126,6 +126,21 @@ def rewind():
         for x in(116,140):d.polygon([(x+22,38),(x+22,66),(x,52)],fill='white',outline='black')
         o.append(im)
     return o
+def fired(n):
+    # 1991 corporate training tape: a blue ramp, a flying wedge, and a very cheerful title.
+    import math
+    im=Image.new('RGB',(W,H));d=ImageDraw.Draw(im)
+    for y in range(H):d.line([(0,y),(W,y)],fill=(int(8+y*.07),int(26+y*.24),int(110+y*.27)))
+    for k in range(9):d.line([(0,40+k*40+int(6*math.sin(n/9+k))),(W,10+k*40+int(6*math.sin(n/9+k)))],fill=(30,86,190),width=2)
+    e=min(1,n/11);e=1-(1-e)**3
+    d.polygon([(W-560*e,250),(W+40,206),(W+40,292),(W-560*e,300)],fill=(4,10,40));d.polygon([(W-566*e,244),(W+34,200),(W+34,286),(W-566*e,294)],fill=(232,60,112));d.polygon([(W-566*e,238),(W+34,194),(W+34,206),(W-566*e,250)],fill=(255,204,60))
+    I=lambda s:FB(s,'LiberationSans-BoldItalic')
+    if n>5:chy(d,(34,52),'STAFF TRAINING VIDEO No. 9',FB(20),(255,226,120),'lm',2)
+    x=-420*(1-min(1,max(0,(n-6)/8)))**2
+    chy(d,(34+x,112),'SO YOU\'VE',I(56),anchor='lm',sh=5);chy(d,(34+x,176),'BEEN FIRED!',I(66),anchor='lm',sh=5)
+    if n>22:chy(d,(34,270),'WITH A POSITIVE ATTITUDE',I(25),(255,255,255),'lm',2)
+    if n>34:chy(d,(W-30,330),'PART 1 OF 6',FB(20),(210,226,255),'rm',2)
+    return im
 if __name__=='__main__':
     w=sys.argv[1:] or ['bars','card','leader','weather','shop','ident','ad','rewind']
     if 'bars' in w:b=bars();save('bars',withcut([tape(b,n) for n in range(31)]))
@@ -136,4 +151,5 @@ if __name__=='__main__':
     if 'shop' in w:save('shop',withcut([tape(shop(n),n) for n in range(44)]))
     if 'ident' in w:save('ident',[tape(Image.open(f'{D}ident_{n:03d}.png'),n,.9) for n in range(44)])
     if 'ad' in w:save('ad',withcut(adframes(0,7.6)),30)
+    if 'fired' in w:save('fired',withcut([tape(fired(n),n) for n in range(63)]))
     if 'rewind' in w:save('rewind',rewind(),31)

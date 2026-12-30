@@ -21,7 +21,7 @@ test.describe('The Combo', () => {
   test('a wrong guess is refused on its screen, then the plot comes back', async ({ page }) => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'zzqxwrong')
-    const answer = page.getByRole('status').filter({ hasText: 'Take 2' })
+    const answer = page.getByRole('status').filter({ hasText: 'Bite 2' })
     await expect(answer).toBeVisible()
     await expect(answer).toHaveCount(0, { timeout: 4_000 })
     await expect(move(page, 'rest')).toBeAttached()
@@ -66,7 +66,7 @@ test.describe('The Combo', () => {
       await page.addInitScript((s) => localStorage.setItem('plotmix_force_show', JSON.stringify(s)), show)
       await resumeStandardWithCards(page, [77, 1])
       await submitGuess(page, card(77).mashedTitle)
-      await page.getByRole('button', { name: 'Next' }).click()
+      await page.getByRole('button', { name: 'Next tape' }).click()
       await expect(page.getByRole('status', { name: 'Tape change' })).toBeAttached()
       await expect(guessInput(page)).toBeEnabled()
       await expect(move(page, 'rest')).toBeAttached({ timeout: 11_000 })
@@ -87,7 +87,7 @@ test.describe('The Combo', () => {
       await page.addInitScript(() => localStorage.setItem('plotmix_force_show', '"ad"'))
       await resumeStandardWithCards(page, [77, 1])
       await submitGuess(page, card(77).mashedTitle)
-      await page.getByRole('button', { name: 'Next' }).click()
+      await page.getByRole('button', { name: 'Next tape' }).click()
       await expect(page.locator('[data-clip="ad"]')).toBeAttached()
       if (how === 'tap') await page.mouse.click(200, 280)
       else await guessInput(page).pressSequentially('sh')
@@ -104,7 +104,7 @@ test.describe('The Combo', () => {
     for (let i = 0; i < 5; i++) {
       await submitGuess(page, card(ids[i]).mashedTitle)
       if (i === 4) break
-      await page.getByRole('button', { name: 'Next' }).click()
+      await page.getByRole('button', { name: 'Next tape' }).click()
       await page.waitForTimeout(250)
       seen.push(await page.locator('[data-clip="ad"]').count())
       await page.mouse.click(200, 280)
@@ -152,7 +152,7 @@ test.describe('The Combo', () => {
     await resumeStandardWithCards(page, [77])
     await submitGuess(page, 'zzqxwrong')
     await submitGuess(page, card(77).mashedTitle)
-    await expect(page.getByRole('button', { name: /^(Next|Finish)$/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^(Next tape|Clock out)$/ })).toBeVisible()
     await expect(page.locator('[data-trophy]')).toHaveCount(0)
   })
 
@@ -163,14 +163,14 @@ test.describe('The Combo', () => {
     await expect.poll(() => page.locator('body').innerText()).toMatch(new RegExp(POKED_LINES.map((l) => l.replace(/[.']/g, '\\$&')).join('|')))
   })
 
-  test('the hint strip and the receipt ignore taps until they stop moving, then work', async ({ page }) => {
+  test('the hint strip ignores taps until it stops moving, then works', async ({ page }) => {
     // Samples, frame by frame, whether a key can be pressed while its panel is still sliding.
     await page.addInitScript(() => {
       window.__live = []
       const look = () => {
         for (const b of document.querySelectorAll('button')) {
-          if (!/Lead Actors|^Next$/.test(b.textContent.replace(/[-$\d].*/, '').trim())) continue
-          const panel = b.closest('div[style*="comboPull"], div[style*="comboPrint"]')
+          if (!/Lead Actors/.test(b.textContent)) continue
+          const panel = b.closest('div[style*="comboPull"]')
           if (!panel?.getAnimations().some((a) => a.playState === 'running')) continue
           const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
           window.__live.push(!!hit && b.contains(hit))
@@ -182,10 +182,10 @@ test.describe('The Combo', () => {
     await resumeStandardWithCards(page, [77, 1])
     await page.getByRole('button', { name: 'Open hints' }).click()
     await page.getByRole('button', { name: /Lead Actors/ }).click()
-    await expect(page.getByText('$70M')).toBeVisible()
+    await expect(page.getByText('$70')).toBeVisible()
     await page.getByRole('button', { name: 'Close hints' }).click()
     await submitGuess(page, card(77).mashedTitle)
-    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next tape' })).toBeVisible()
     await page.waitForTimeout(1_000)
     const live = await page.evaluate(() => window.__live)
     expect(live.length).toBeGreaterThan(3)

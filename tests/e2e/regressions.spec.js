@@ -20,7 +20,7 @@ test.describe('G1: repeated taps on Next apply the round once', () => {
     const card = await currentCard(page, 'standard')
     await submitGuess(page, card.mashedTitle)
 
-    const next = page.getByRole('button', { name: 'Next' })
+    const next = page.getByRole('button', { name: 'Next tape' })
     await expect(next).toBeVisible()
     await next.dblclick()
 
@@ -39,11 +39,11 @@ test.describe('G1: repeated taps on Next apply the round once', () => {
     await startMode(page, 'standard')
     await loseCardWithWrongGuesses(page)
 
-    const finish = page.getByRole('button', { name: 'Finish' })
+    const finish = page.getByRole('button', { name: 'Clock out' })
     await expect(finish).toBeVisible()
     await finish.dblclick()
 
-    await expect(page.getByText('The End')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
     expect((await readSaves(page)).standard).toBeUndefined()
   })
 })
@@ -56,7 +56,7 @@ test.describe('G3: Speed Run clock keeps running while rewound', () => {
     const card = await currentCard(page, 'speedrun')
     await submitGuess(page, card.mashedTitle)
     await page.clock.runFor(5_000)
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next tape' }).click()
     await page.clock.runFor(1_000)
     await waitForSave(page, 'speedrun', (s) => s.cardIdx === 1)
 
@@ -64,11 +64,11 @@ test.describe('G3: Speed Run clock keeps running while rewound', () => {
     await page.clock.runFor(65_000)
 
     // The current card timed out: its result shows, and (owner decision 2026-10-26) the run ends.
-    const finish = page.getByRole('button', { name: 'Finish' })
+    const finish = page.getByRole('button', { name: 'Clock out' })
     await expect(finish).toBeVisible()
     await finish.click()
     await page.clock.runFor(2_000)
-    await expect(page.getByText('The End')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
   })
 })
 
@@ -78,7 +78,7 @@ test.describe('G4: a skipped card is view-only when rewound', () => {
     await startMode(page, 'standard')
     await page.getByRole('button', { name: 'Skip card' }).click()
     await page.getByRole('button', { name: 'Skip It' }).click()
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next tape' }).click()
     await waitForSave(page, 'standard', (s) => s.cardIdx === 1)
 
     await page.getByRole('button', { name: 'Rewind to previous card' }).click()
@@ -92,7 +92,7 @@ test.describe('A2: the OS "reduce motion" setting is respected', () => {
     await startMode(page, 'standard')
     const card = await currentCard(page, 'standard')
     await submitGuess(page, card.mashedTitle)
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next tape' }).click()
     // A card change ("5, 4, blip!" or the film-reel run, picked at random) is on screen for about 1 s.
     const change = page.getByRole('status', { name: 'Tape change' })
     try { await change.waitFor({ state: 'visible', timeout: 1_000 }); return true } catch { return false }
@@ -130,9 +130,9 @@ test.describe('G10: a title revealed word by word completes the card', () => {
   test('owner report: "officespace" then "cowboys" solves "Office Space Cowboys"', async ({ page }) => {
     await resumeStandardWithCards(page, [35])
     await submitGuess(page, 'officespace')
-    await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0) // one film named isn't enough
+    await expect(page.getByRole('button', { name: 'Next tape' })).toHaveCount(0) // one film named isn't enough
     await submitGuess(page, 'cowboys')
-    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next tape' })).toBeVisible()
     const s = await waitForSave(page, 'standard', () => true)
     expect(s).toBeTruthy()
   })
@@ -140,13 +140,13 @@ test.describe('G10: a title revealed word by word completes the card', () => {
     await resumeStandardWithCards(page, [35])
     await submitGuess(page, 'office')
     await submitGuess(page, 'spacecowboys')
-    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next tape' })).toBeVisible()
   })
   test('words typed several at a time count, so a fully revealed title is solved', async ({ page }) => {
     // #77 "The Nightmare Before Christmas Story": the owner got stuck here on 2026-10-15.
     await resumeStandardWithCards(page, [77])
     for (const g of ['The Nightmare', 'Before Christmas', 'Story']) await submitGuess(page, g)
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next tape' }).click()
     const session = await waitForSave(page, 'standard', (s) => s.cardIdx === 1)
     // Words that are in the title never count as wrong guesses, so the card keeps full points.
     expect(session.results[0]).toMatchObject({ solved: true, pts: 1, guesses: 3 })
@@ -158,9 +158,9 @@ test.describe('G10: a title revealed word by word completes the card', () => {
     await submitGuess(page, 'John')
     await submitGuess(page, 'Wick')
     await page.waitForTimeout(1_000)
-    await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Next tape' })).toHaveCount(0)
     await submitGuess(page, 'Being')
-    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next tape' })).toBeVisible()
   })
 })
 
@@ -171,16 +171,16 @@ test.describe('Hints never end the card by spending its last points', () => {
   test('a hint that would leave 0 points is blocked, and the card stays in play', async ({ page }) => {
     await resumeStandardWithCards(page, [11]) // a card with a Director's Whisper
     for (let i = 0; i < 4; i++) await submitGuess(page, `${WRONG_GUESS}${i}`)
-    await expect(page.getByText('$60M')).toBeVisible()
+    await expect(page.getByText('$60')).toBeVisible()
     await page.getByRole('button', { name: 'Open hints' }).click()
     await page.getByRole('button', { name: /Year & Genre/ }).click()
-    await page.getByRole('button', { name: /Director's Whisper/ }).click()
+    await page.getByRole('button', { name: /Phone the customer/ }).click()
     const actors = page.getByRole('button', { name: /Lead Actors/ })
     await expect(actors).toBeDisabled()
-    await expect(actors).toContainText('over budget')
+    await expect(actors).toContainText("can't afford it")
     await page.getByRole('button', { name: 'Close hints' }).click()
     await page.waitForTimeout(1500) // a lost card would show its result after ~1 s
-    await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0)
-    await expect(page.getByText('$30M')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next tape' })).toHaveCount(0)
+    await expect(page.getByText('$30')).toBeVisible()
   })
 })

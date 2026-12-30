@@ -7,3 +7,4 @@ export const POKED_LINES = ["HEY.", "OW.", "RUDE.", "THAT'S MY FACE.", "BUY ME D
 export const MUTTER_LINES = ["TICK TOCK.", "I'M HUNGRY.", "DON'T LOOK IT UP.", "TAKE YOUR TIME. I DID.", "NICE TYPING.", "YOU SMELL LIKE POPCORN.", "ARE WE CLOSED?"];
 export const STATIC_LINES = ["HELP. I'VE GONE SNOWY.", "WHO TURNED ME OFF?", "I CAN'T FEEL MY KNOBS."];
 export const SLAPPED_LINES = ["OW. THANK YOU.", "AGAIN.", "I HAD IT UNDER CONTROL."];
+export const NEXT_LINES = ["Another customer. Another tape.", "The drop box just went clunk.", "It's looking at the next one.", "Shelf space available.", "Someone left another tape."];

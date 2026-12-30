@@ -58,6 +58,15 @@
       /* The Combo's screen and handwriting (VT323: OFL; Permanent Marker: Apache 2.0), self-hosted. */
       @font-face { font-family: 'VT323'; font-display: block; src: url('/fonts/vt323-latin.woff2') format('woff2'); }
       @font-face { font-family: 'Permanent Marker'; font-display: block; src: url('/fonts/permanent-marker-latin.woff2') format('woff2'); }
+      @keyframes toyFightA { 0% { transform: none; } 17% { transform: translateX(-7%) rotate(-9deg); } 34% { transform: translateX(-15%) rotate(-17deg); } 50% { transform: translateX(-9%) rotate(-4deg); } 67% { transform: translateX(3%) rotate(8deg); } 84% { transform: rotate(3deg); } }
+      @keyframes toyFightB { 0% { transform: rotate(-5deg); } 17% { transform: translateX(4%) rotate(4deg); } 34% { transform: translateX(-5%) rotate(9deg); } 50% { transform: translateX(8%) rotate(-13deg); } 67% { transform: translateX(14%) rotate(-7deg); } 84% { transform: translateX(6%); } }
+      @keyframes comboBlink2 { 50% { opacity: 0; } }
+      @keyframes cardIn { from { transform: translateY(90vh) rotate(9deg); } to { transform: rotate(-2deg); } }
+      @keyframes cardPunch { 0% { transform: translateY(9px) rotate(-2deg); } 100% { transform: rotate(-2deg); } }
+      @keyframes cardOut { from { transform: rotate(-2deg); } to { transform: translateY(95vh) rotate(-8deg); } }
+      @keyframes pickMe { 50% { box-shadow: 0 0 0 2px rgba(255,233,138,.35), 0 0 6px 1px rgba(255,220,90,.2); } }
+      @keyframes boxFlip { from { transform: perspective(900px) rotateY(90deg); } to { transform: perspective(900px) rotateY(0); } }
+      @keyframes slipPrint { from { transform: translateY(-100%); } to { transform: none; } }
       @keyframes comboPrint { from { transform: translateY(100%); } to { transform: none; } }
       @keyframes comboPull { from { transform: translateY(-102%); } to { transform: none; } }
       @keyframes comboStamp { from { opacity: 0; scale: 1.8; } to { opacity: .86; scale: 1; } }

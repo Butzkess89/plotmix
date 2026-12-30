@@ -143,7 +143,7 @@ def deck(layout):
     box(6.2,.1,.86,mat('bez',(.004,.004,.005),.15,coat=1),(0,-.02,.78),bev=.05);box(6.02,.05,.68,mat('win',(.001,.004,.004),.05,coat=1),(0,-.06,.78),bev=.03)
     X=0;geo=[]
     for n,x,w in LAY[layout]:
-        cx=(x+w/2)/U-W/2;cz=(168-(78+29)-84)/U;c=(.6,.52,.36) if n!='guess' else (.6,.014,.024)
+        cx=(x+w/2)/U-W/2;cz=(168-(78+29)-84)/U;c=(.6,.52,.36) if n not in('guess','next','nextw','clock','clockw','again') else (.6,.014,.024)
         box(w/U+.08,.1,58/U+.08,mat('well',(.003,.003,.003),.6),(cx,-.02,cz),bev=.05);box(w/U,.34,58/U,mat('kb'+n,c,.38,bump=.15,scale=60,wear=.12),(cx,-.12,cz),bev=.07,seg=5);card(w/U-.16,58/U-.16,mat('ka'+n,r=.42,img=f'k_{n}.png'),(cx,-.2925,cz))
     light('AREA',(-4,-3,4.5),(0,0,0),150,(1,.78,.5),1.6);light('AREA',(5,-2.5,1.5),(1,0,0),110,(.08,.75,1),.8,3);light('AREA',(-5,-2.2,-1),(-1,0,0),70,(1,.08,.42),.8,3);light('AREA',(0,-4,5),(0,0,.5),60,(.2,.35,1),3)
     d=bpy.data.cameras.new('c');c=bpy.data.objects.new('c',d);bpy.context.collection.objects.link(c);d.type='ORTHO';d.sensor_fit='HORIZONTAL';d.ortho_scale=W;c.location=(0,-10,0);c.rotation_euler=(math.pi/2,0,0);sc.camera=c
@@ -183,7 +183,8 @@ def trophy(i):
     for o in ob:o.matrix_world=M@o.matrix_world
     y,h=REG['mouth'];sc.render.use_border=True;sc.render.use_crop_to_border=True;sc.render.border_min_x=0;sc.render.border_max_x=1;sc.render.border_max_y=1-y/CH;sc.render.border_min_y=1-(y+h)/CH
     render(OUT+f'trophy_{i}.png',round(CW*Q),round(CH*Q),S)
-LAY={'a':[('hints',14,82),('guess',106,190),('skip',306,82)],'b':[('rew',12,76),('hints',96,76),('guess',180,126),('skip',314,76)],'c':[('hints',14,82),('guess',106,282)],'d':[('rew',12,76),('hints',96,76),('guess',180,126),('back',314,76)],'e':[('rew',12,76),('hints',96,76),('guess',180,210)]}
+LAY={'a':[('hints',14,82),('guess',106,190),('skip',306,82)],'b':[('rew',12,76),('hints',96,76),('guess',180,126),('skip',314,76)],'c':[('hints',14,82),('guess',106,282)],'d':[('rew',12,76),('hints',96,76),('guess',180,126),('back',314,76)],'e':[('rew',12,76),('hints',96,76),('guess',180,210)],
+ 'f':[('box',14,150),('next',176,212)],'g':[('nextw',14,374)],'h':[('box',14,150),('clock',176,212)],'i':[('clockw',14,374)],'j':[('home',14,82),('share',108,104),('again',224,164)]}
 def tile():
     m=[mat(f'tl{i}',(.66,.58,.42),.5,bump=.35,scale=20+i*7,wear=.12) for i in range(4)]
     for i in range(4):box(.96,.16,1.06,m[i],((i-1.5)*1.1,0,0),(0,random.Random(i).uniform(-.012,.012),0),bev=.05,seg=4)
@@ -191,10 +192,24 @@ def tile():
     light('AREA',(-3,-3,3.5),(0,0,0),165,(1,.8,.55),1.2);light('AREA',(4,-1.5,1),(0,0,0),45,(.08,.75,1),.6,2);light('AREA',(-4,-1.3,-1),(0,0,0),30,(1,.08,.42),.6,2)
     sc.render.film_transparent=True;sc.render.image_settings.color_mode='RGBA';d=bpy.data.cameras.new('c');c=bpy.data.objects.new('c',d);bpy.context.collection.objects.link(c);d.type='ORTHO';d.sensor_fit='HORIZONTAL';d.ortho_scale=4.4;c.location=(0,-10,0);c.rotation_euler=(math.pi/2,0,0);sc.camera=c
     render(OUT+'tiles.png',440,120,S*2)
+# --- 2026-12-30: 8:00 AM. The neon is off and the sun comes in through the blinds.
+def morning():
+    shop();shot()
+    for o in bpy.data.objects:
+        if o.type in('MESH','CURVE') and o.data.materials and o.data.materials[0] and o.data.materials[0].name.split('.')[0] in('neon','tube','tube2'):
+            b=o.data.materials[0].node_tree.nodes['Principled BSDF'];b.inputs['Emission Strength'].default_value=0;b.inputs['Base Color'].default_value=(.7,.68,.66,1)
+    sun=bpy.data.lights.new('sun','SUN');sun.energy=9;sun.color=(1,.72,.38);sun.angle=.012;o=bpy.data.objects.new('sun',sun);bpy.context.collection.objects.link(o);o.rotation_euler=(Vector((-1.1,.9,-.62))).to_track_quat('-Z','Y').to_euler()
+    bl=mat('blind',(.5,.42,.3),.8)
+    for k in range(26):
+        b=box(9,.02,.27,bl,(7.5,-7.2,.3+k*.5),(0,0,-.35),bev=0);b.visible_camera=False;b.visible_glossy=False
+    light('AREA',(-6,-6,8),(0,0,3),900,(.62,.76,1),6);light('AREA',(6,-9,6),(0,0,2),700,(1,.82,.6),4).visible_glossy=False;light('AREA',(0,3,10),(0,8,4),900,(1,.86,.66),6)
+    sc.world=bpy.data.worlds.new('w');sc.world.use_nodes=True;sc.world.node_tree.nodes['Background'].inputs[0].default_value=(.16,.15,.15,1)
+    sc.render.use_border=False;render(OUT+'morning.png',round(CW*Q),round(CH*Q),S)
 NAMES=[f'idle_{i}' for i in range(4)]+[f'eat_{i}' for i in range(23)]+[f'chew_{i}' for i in range(5)]+[f'spit_{i}' for i in range(10)]+[f'gulp_{i}' for i in range(7)]
 if __name__=='__main__':
     if WHAT.startswith('deck'):deck(WHAT[-1])
     elif WHAT=='tile':tile()
+    elif WHAT=='morning':morning()
     elif WHAT[:5]=='thump':thump(int(WHAT[-1]))
     elif WHAT[:6]=='trophy':trophy(int(WHAT[-1]))
     elif WHAT=='rock':

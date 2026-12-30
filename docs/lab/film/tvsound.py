@@ -37,5 +37,12 @@ for k,(b,ch) in enumerate(((45,(64,67,71,74)),(50,(66,69,72,76)))):
     put(o,.15+k*.9,fm(N(b),.8,1,1,.01,3),.25)
 speaker(o,'weather',-23)
 o=z(1.3);t=T(1.3);o+=.2*np.sign(np.sin(2*np.pi*np.cumsum(np.linspace(240,760,len(t)))/R))*.5+.12*g.normal(0,1,len(t))*(1+np.sin(2*np.pi*31*t));speaker(o,'rewind',-26)
+o=cut(z(3.3))  # training tape: a bright corporate jingle that runs out of battery
+for k,(b,ch) in enumerate(((48,(64,67,72)),(53,(65,69,72)),(55,(67,71,74)),(48,(64,67,72,76)))):
+    for j,n in enumerate(ch):put(o,.15+k*.42,fm(N(n+12),.8,2,1.4,.005,4),.1);put(o,.36+k*.42,fm(N(n+12),.3,2,1.2,.004,9),.07)
+    put(o,.15+k*.42,fm(N(b),.42,1,2,.006,5),.28);put(o,.36+k*.42,ns(.05,6),.12)
+q=int(1.85*R);e=o[int(.15*R):].copy();u=np.linspace(0,1,len(o)-q);ph=int(1.41*R)+np.cumsum(1-.72*u)*1.0;o[q:]=.0
+src=fm(N(84),1.6,1,1.2,.004,1)*.2+fm(N(76),1.6,1,1.2,.004,1)*.2+fm(N(72),1.6,2,1,.004,1)*.2
+ix=np.cumsum(1-.75*u);o[q:]=np.interp(ix,np.arange(len(src)),src,right=0)*np.linspace(1,.2,len(u));speaker(o,'fired',-21)
 V='/mnt/user-data/uploads/4812a8a4-gemini_generated_video_ntsc.mp4'
 subprocess.run(['ffmpeg','-y','-loglevel','error','-f','lavfi','-t','0.15','-i','anoisesrc=a=0.18:r=44100','-t','7.6','-i',V,'-filter_complex','[1:a]atrim=0:7.6,aresample=44100,pan=mono|c0=0.5*c0+0.5*c1,highpass=200,lowpass=6000,loudnorm=I=-20:TP=-3,aresample=44100,afade=t=out:st=7.35:d=0.25[a];[0:a]aresample=44100[n];[n][a]concat=n=2:v=0:a=1[o]','-map','[o]','-vn','-c:a','aac','-b:a','64k',OUT+'ad.m4a'],check=True)

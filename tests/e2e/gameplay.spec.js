@@ -1,7 +1,7 @@
 // Regression tests for critical gameplay behaviour, written against the
 // current rules in PlotMix.jsx (they describe what the game does today):
-//   - one studio budget for the whole run, starting at its $100M max; only a clean solve (no paid hints, no wrong words) earns $20M back, never past $100M; a solve scores 1 film
-//   - each wrong word in a guess -$10M (a one-word wrong guess costs 1 unit), "Year & Genre" hint -$10M, "Lead Actors" hint -$30M
+//   - one studio budget for the whole run, starting at its $100 max; only a clean solve (no paid hints, no wrong words) earns $20 back, never past $100; a solve scores 1 film
+//   - each wrong word in a guess -$10 (a one-word wrong guess costs 1 unit), "Year & Genre" hint -$10, "Lead Actors" hint -$30
 //   - guessing each film separately is not penalised
 //   - no guess limit: when the budget hits $0 the studio cancels the picture (GAME OVER); skips are free
 import { test, expect } from '@playwright/test'
@@ -27,11 +27,11 @@ test.describe('guessing and scoring', () => {
     const card = await currentCard(page, 'daily')
 
     await submitGuess(page, card.movies[0])
-    await expect(pointsCounter(page)).toHaveText('$100M')
+    await expect(pointsCounter(page)).toHaveText('$100')
     await submitGuess(page, card.movies[1])
 
-    await finishRound(page, 'Finish')
-    await expect(page.getByText('The End')).toBeVisible()
+    await finishRound(page, 'Clock out')
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
 
     // Daily completion is recorded under today's date key with the score.
     const daily = await page.evaluate(() => {
@@ -47,12 +47,12 @@ test.describe('guessing and scoring', () => {
     const card = await currentCard(page, 'standard')
 
     await submitGuess(page, card.mashedTitle)
-    await finishRound(page, 'Next')
+    await finishRound(page, 'Next tape')
 
     const session = await waitForSave(page, 'standard', (s) => s.cardIdx === 1)
     expect(session.results[0]).toMatchObject({ solved: true, pts: 1, guesses: 1, hints: 0 })
     expect(session.totalScore).toBe(1)
-    expect(session.budget).toBe(10) // already at the $100M max
+    expect(session.budget).toBe(10) // already at the $100 max
   })
 
   test('a wrong guess costs 1 point and is kept in the guess history', async ({ page }) => {
@@ -61,10 +61,10 @@ test.describe('guessing and scoring', () => {
     const card = await currentCard(page, 'standard')
 
     await submitGuess(page, WRONG_GUESS)
-    await expect(pointsCounter(page)).toHaveText('$90M')
+    await expect(pointsCounter(page)).toHaveText('$90')
 
     await submitGuess(page, card.mashedTitle)
-    await finishRound(page, 'Next')
+    await finishRound(page, 'Next tape')
 
     const session = await waitForSave(page, 'standard', (s) => s.cardIdx === 1)
     expect(session.results[0]).toMatchObject({ solved: true, pts: 1, guesses: 2 })
@@ -79,12 +79,12 @@ test.describe('guessing and scoring', () => {
     for (let i = 0; i < 9; i++) {
       await submitGuess(page, `${WRONG_GUESS}${i}`)
     }
-    await expect(guessInput(page)).toBeEnabled() // no guess limit: $10M still left
+    await expect(guessInput(page)).toBeEnabled() // no guess limit: $10 still left
     await submitGuess(page, `${WRONG_GUESS}9`)
     await expect(guessInput(page)).toBeDisabled()
-    await expect(page.getByRole('img', { name: 'Cancelled' })).toBeVisible()
-    await finishRound(page, 'Finish')
-    await expect(page.getByText('The End')).toBeVisible()
+    await expect(page.getByRole('status', { name: 'Result' }).getByText("YOU'RE FIRED.")).toBeVisible()
+    await finishRound(page, 'Clock out')
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
   })
 })
 
@@ -97,18 +97,18 @@ test.describe('hints', () => {
     await page.getByRole('button', { name: 'Open hints' }).click()
     await page.getByRole('button', { name: /Year & Genre/ }).click()
     await expect(page.getByText(String(card.hintData.films[0].year)).first()).toBeVisible()
-    await expect(pointsCounter(page)).toHaveText('$90M')
+    await expect(pointsCounter(page)).toHaveText('$90')
 
     await page.getByRole('button', { name: /Lead Actors/ }).click()
     await expect(page.getByText(card.hintData.films[0].actors[0]).first()).toBeVisible()
-    await expect(pointsCounter(page)).toHaveText('$60M')
+    await expect(pointsCounter(page)).toHaveText('$60')
 
     // A revealed hint cannot be bought twice.
     await expect(page.getByRole('button', { name: /Year & Genre/ })).toBeDisabled()
     await page.getByRole('button', { name: 'Close hints' }).click()
 
     await submitGuess(page, card.mashedTitle)
-    await finishRound(page, 'Next')
+    await finishRound(page, 'Next tape')
 
     const session = await waitForSave(page, 'standard', (s) => s.cardIdx === 1)
     expect(session.results[0]).toMatchObject({ solved: true, pts: 1, hints: 2 })
@@ -123,7 +123,7 @@ test.describe('skipping', () => {
 
     await page.getByRole('button', { name: 'Skip card' }).click()
     await page.getByRole('button', { name: 'Skip It' }).click()
-    await finishRound(page, 'Next')
+    await finishRound(page, 'Next tape')
 
     const session = await waitForSave(page, 'standard', (s) => s.cardIdx === 1)
     expect(session.results[0]).toMatchObject({ skipped: true, solved: false, pts: 0 })
@@ -146,7 +146,7 @@ test.describe('saving', () => {
     await expect(resume).toBeVisible({ timeout: 30_000 })
     await resume.click()
 
-    await expect(pointsCounter(page)).toHaveText('$90M')
+    await expect(pointsCounter(page)).toHaveText('$90')
     const resumed = await waitForSave(page, 'standard')
     expect(resumed.deck[resumed.cardIdx].id).toBe(card.id)
     expect(resumed.guesses).toEqual([WRONG_GUESS])
@@ -173,8 +173,8 @@ test.describe('sharing', () => {
     const card = await currentCard(page, 'daily')
 
     await submitGuess(page, card.mashedTitle)
-    await finishRound(page, 'Finish')
-    await expect(page.getByText('The End')).toBeVisible()
+    await finishRound(page, 'Clock out')
+    await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Copy' }).click()
     await expect(page.getByRole('button', { name: 'Copied ✓' })).toBeVisible()
@@ -200,7 +200,7 @@ test.describe('Naming a film shows its part of a blended title word', () => {
       .filter((d) => d.children.length === 0 && /^[a-z]$/i.test(d.textContent)).map((d) => d.textContent).join(''))
     await expect.poll(shown).toBe('Goodfell')
     await submitGuess(page, 'The Lord of the Rings: The Fellowship of the Ring')
-    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible() // both films: solved
+    await expect(page.getByRole('button', { name: 'Next tape' })).toBeVisible() // both films: solved
   })
 })
 

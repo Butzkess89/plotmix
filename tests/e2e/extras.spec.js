@@ -14,19 +14,19 @@ async function finishDaily(page, { wrong = [] } = {}) {
   const card = await currentCard(page, 'daily')
   for (const w of wrong) await submitGuess(page, w)
   await submitGuess(page, card.mashedTitle)
-  await page.getByRole('button', { name: 'Finish' }).click()
-  await expect(page.getByText('The End')).toBeVisible()
+  await page.getByRole('button', { name: 'Clock out' }).click()
+  await expect(page.getByRole('heading', { name: 'PAY SLIP' })).toBeVisible()
 }
 
 test.describe('1. Blooper reel in the end credits', () => {
   test('plays back the wrong guesses', async ({ page }) => {
     await finishDaily(page, { wrong: ['zzqx shrek wars'] })
-    await expect(page.getByLabel('Credits')).toContainText('Blooper reel')
-    await expect(page.getByLabel('Credits')).toContainText('“zzqx shrek wars”')
+    await expect(page.getByLabel('Security camera')).toContainText('Things you said out loud')
+    await expect(page.getByLabel('Security camera')).toContainText('“zzqx shrek wars”')
   })
   test('a clean run has an empty blooper reel', async ({ page }) => {
     await finishDaily(page)
-    await expect(page.getByLabel('Credits')).toContainText('Empty. Not one bad take.')
+    await expect(page.getByLabel('Security camera')).toContainText('Nothing embarrassing. We checked twice.')
   })
 })
 
@@ -73,7 +73,7 @@ test.describe('3. The usher', () => {
   })
 })
 
-// Owner direction 2026-12-30: a game starts with the TV switching on; curtains are for the end screen.
+// Owner direction 2026-12-30: a game starts with the TV switching on; no curtains anywhere since The Night Shift.
 test.describe('Curtains (owner request 2026-10-26)', () => {
   const curtainsDrawn = (page) => page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.animation.includes('curtainLeft')))
   test('not at the start of a game: the TV switches on instead', async ({ page }) => {
@@ -82,22 +82,17 @@ test.describe('Curtains (owner request 2026-10-26)', () => {
     expect(await curtainsDrawn(page)).toBe(false)
     await expect(page.getByRole('status', { name: 'Tape change' })).toBeAttached()
   })
-  test('open on the end screen', async ({ page }) => {
+  test('stay out of the end screen too: the shift ends with a pay slip', async ({ page }) => {
     await finishDaily(page)
-    await expect.poll(() => curtainsDrawn(page)).toBe(true)
+    expect(await curtainsDrawn(page)).toBe(false)
   })
-  test('reveal the final score at the end, long enough to read', async ({ page }) => {
-    await finishDaily(page)
-    await expect(page.getByText(/^Films released: \d+$/)).toBeVisible()
-    await page.waitForTimeout(1_800)
-    await expect(page.getByText(/^Films released: \d+$/)).toBeVisible() // still there ~2 s later
-  })
-  test('the curtain picker shows drawn curtains, not colour squares', async ({ page }) => {
+
+  test('the neon picker shows bent tubes, not colour squares', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('plotmix_prizes', JSON.stringify({ won: ['bronze'], best: 50, curtain: 'red' })))
     await openMenu(page)
     await page.getByRole('button', { name: 'Popcorn Panic', exact: true }).click()
-    for (const name of ['Red Velvet', 'Midnight Blue']) {
-      await expect(page.getByRole('button', { name: `Curtains: ${name}` }).locator('svg')).toBeVisible()
+    for (const name of ['Hot Pink', 'Electric Blue']) {
+      await expect(page.getByRole('button', { name: `Neon: ${name}` }).locator('svg')).toBeVisible()
     }
   })
 })
@@ -105,7 +100,7 @@ test.describe('Curtains (owner request 2026-10-26)', () => {
 test.describe('5. Post-credits scene', () => {
   test("teases tomorrow's Daily after the credits", async ({ page }) => {
     await finishDaily(page)
-    await expect(page.getByRole('status', { name: 'Post-credits scene' })).toContainText(/Tomorrow's Daily Challenge: a .+ mashup\. Same time, same theatre\./, { timeout: 9_000 })
+    await expect(page.getByRole('status', { name: 'Due tomorrow' })).toContainText(/Daily Challenge: a .+ mix-up, in the drop box\./, { timeout: 9_000 })
   })
 })
 
@@ -123,11 +118,11 @@ test.describe('7. Which came first? bonus', () => {
   const older = () => { const c = card77(); const [a, b] = c.hintData.films; return a.year < b.year ? c.movies[0] : c.movies[1] }
   const newer = () => { const c = card77(); return c.movies.find((m) => m !== older()) }
 
-  test('at the $100M max, a right answer says the budget is already maxed', async ({ page }) => {
+  test('at the $100 max, a right answer says the budget is already maxed', async ({ page }) => {
     await resumeStandardWithCards(page, [77, 1])
     await submitGuess(page, card77().mashedTitle)
     await page.getByRole('group', { name: 'Which came first?' }).getByRole('button', { name: `${older()} came first` }).click()
-    await expect(page.getByRole('status', { name: 'Bonus result' })).toHaveText("✓ Film buff! Budget's already maxed at $100M")
+    await expect(page.getByRole('status', { name: 'Bonus result' })).toHaveText("Correct. Your pay is already the full $100.")
   })
 
   test('naming the older film is worth +1', async ({ page }) => {
@@ -135,13 +130,12 @@ test.describe('7. Which came first? bonus', () => {
     await submitGuess(page, card77().mashedTitle)
     const bonus = page.getByRole('group', { name: 'Which came first?' })
     await expect(bonus).toBeVisible()
-    // Readable: the unanswered buttons keep their coloured (cyan) background behind the white text.
-    const bg = await bonus.getByRole('button', { name: `${older()} came first` }).evaluate((b) => getComputedStyle(b).backgroundColor)
-    expect(bg).not.toMatch(/rgba\(0, 0, 0, 0\)|rgb\(2[0-9]{2}, 2[0-9]{2}, 2[0-9]{2}\)/)
+    // The boxes themselves are the buttons, so an unanswered one is lit to show it can be touched.
+    expect(await bonus.getByRole('button', { name: `${older()} came first` }).evaluate((b) => getComputedStyle(b).boxShadow)).not.toBe('none')
     await bonus.getByRole('button', { name: `${older()} came first` }).click()
-    await expect(page.getByRole('status', { name: 'Bonus result' })).toHaveText('✓ Film buff! +$10M to the budget')
+    await expect(page.getByRole('status', { name: 'Bonus result' })).toHaveText('Correct. +$10 for you.')
     await expect(bonus.getByRole('button', { name: `${newer()} came first` })).toBeDisabled() // one answer only
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next tape' }).click()
     const s = await waitForSave(page, 'standard', (x) => x.cardIdx === 1)
     expect(s.results[0]).toMatchObject({ pts: 1, bonus: 1 })
   })
@@ -156,7 +150,7 @@ test.describe('7. Which came first? bonus', () => {
     await submitGuess(page, card.mashedTitle)
     const oldest = Number(a.year) < Number(b.year) ? card.movies[0] : card.movies[1]
     await page.getByRole('group', { name: 'Which came first?' }).getByRole('button', { name: `${oldest} came first` }).click()
-    await expect(page.getByRole('status', { name: 'Bonus result' })).toHaveText('✓ Film buff! Certified cinephile')
+    await expect(page.getByRole('status', { name: 'Bonus result' })).toHaveText("Correct. That's where it goes.")
     await expect(page.getByLabel('Card results')).toHaveCount(0)
   })
 
@@ -164,8 +158,8 @@ test.describe('7. Which came first? bonus', () => {
     await resumeStandardWithCards(page, [77, 1])
     await submitGuess(page, card77().mashedTitle)
     await page.getByRole('button', { name: `${newer()} came first` }).click()
-    await expect(page.getByRole('status', { name: 'Bonus result' })).toHaveText('✗ Nope, the other one. No bonus.')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.getByRole('status', { name: 'Bonus result' })).toHaveText('Wrong way round. Nobody will notice.')
+    await page.getByRole('button', { name: 'Next tape' }).click()
     const s = await waitForSave(page, 'standard', (x) => x.cardIdx === 1)
     expect(s.results[0]).toMatchObject({ pts: 1, bonus: 0 })
   })
@@ -176,7 +170,7 @@ test.describe('7. Which came first? bonus', () => {
     await page.getByRole('button', { name: /Year & Genre/ }).click()
     await page.getByRole('button', { name: 'Close hints' }).click()
     await submitGuess(page, card77().mashedTitle)
-    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next tape' })).toBeVisible()
     await expect(page.getByRole('group', { name: 'Which came first?' })).toHaveCount(0)
   })
 
@@ -194,7 +188,7 @@ test.describe('7. Which came first? bonus', () => {
     await page.getByRole('button', { name: 'Open hints' }).click()
     await page.getByRole('button', { name: /Use a Popcorn Peek/ }).click()
     await submitGuess(page, card77().mashedTitle)
-    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next tape' })).toBeVisible()
     await expect(page.getByRole('group', { name: 'Which came first?' })).toHaveCount(0)
   })
 })
@@ -279,9 +273,9 @@ test.describe('Owner fixes 2026-10-26', () => {
     const shown = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Title letters"] div')]
       .filter((d) => d.children.length === 0 && /^[a-z0-9]$/i.test(d.textContent)).map((d) => d.textContent).join(''))
     await expect.poll(shown).toMatch(/^off$/i) // only OFF, not SCARFACE
-    await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Next tape' })).toHaveCount(0)
     await submitGuess(page, 'scarface')
-    await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next tape' })).toBeVisible()
   })
 
   test('the usher leaves the moment the screen is touched', async ({ page }) => {
@@ -293,13 +287,12 @@ test.describe('Owner fixes 2026-10-26', () => {
     await expect(page.getByRole('status', { name: 'Usher' })).toHaveCount(0, { timeout: 300 })
   })
 
-  test('holiday weeks keep the curtains you chose (Emerald Green during Fright Week)', async ({ page }) => {
+  test('a colour won at the snack counter lights the shop, in holiday weeks too', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-10-26T12:00:00'))
     await page.addInitScript(() => localStorage.setItem('plotmix_prizes', JSON.stringify({ won: ['silver'], best: 90, curtain: 'emerald' })))
-    await finishDaily(page)
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.animation.includes('curtainLeft')))).toBe(true)
-    const bg = await page.evaluate(() => [...document.querySelectorAll('div')].find((d) => d.style.animation.includes('curtainLeft'))?.style.background || '')
-    expect(bg).toContain('rgb(11, 74, 51)') // Emerald Green, not the orange Fright Week velvet
+    await openMenu(page)
+    await startMode(page, 'daily')
+    await expect(page.locator('[data-neon="#14E07A"]')).toBeAttached()
   })
 
   test('a solved card plays the cheer: a fanfare plus applause', async ({ page }) => {
@@ -356,7 +349,7 @@ test.describe('Small words', () => {
   test('owner report: "of" and "on" are not in "The Little Mermaid in Manhattan", so no tick; "in" is', async ({ page }) => {
     await resumeStandardWithCards(page, [55])
     await submitGuess(page, 'of')
-    await expect(page.getByText('Take 2')).toBeVisible() // counted as a wrong guess
+    await expect(page.getByText('Bite 2')).toBeVisible() // counted as a wrong guess
     await submitGuess(page, 'in')
     const shown = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Title letters"] div')]
       .filter((d) => d.children.length === 0 && /^[a-z0-9]$/i.test(d.textContent)).map((d) => d.textContent).join(''))
@@ -366,7 +359,7 @@ test.describe('Small words', () => {
     await resumeStandardWithCards(page, [55])
     await submitGuess(page, 'the little')
     await page.waitForTimeout(300)
-    await expect(page.getByText('Take 2')).toHaveCount(0)
+    await expect(page.getByText('Bite 2')).toHaveCount(0)
   })
 })
 
@@ -375,7 +368,7 @@ test.describe('Free Hint with every hint already shown', () => {
     await page.addInitScript(() => { if (!localStorage.getItem('plotmix_powerups')) localStorage.setItem('plotmix_powerups', JSON.stringify({ hint: 1, peek: 0 })) })
     await resumeStandardWithCards(page, [77])
     await page.getByRole('button', { name: 'Open hints' }).click()
-    for (const h of [/Year & Genre/, /Director/, /Lead Actors/]) await page.getByRole('button', { name: h }).click()
+    for (const h of [/Year & Genre/, /Phone the customer/, /Lead Actors/]) await page.getByRole('button', { name: h }).click()
     const free = page.getByRole('button', { name: 'Use a Free Hint (1 left)' })
     await expect(free).toBeDisabled()
     await expect(free).toContainText('no hints left to reveal')
@@ -389,7 +382,7 @@ test.describe('Small words that are not in the title', () => {
     const card = readDeck().find((c) => /Land Before Time/.test(c.mashedTitle))
     await resumeStandardWithCards(page, [card.id])
     await submitGuess(page, 'the')
-    await expect(page.getByText('Take 2')).toBeVisible() // a wrong guess, not a green tick
+    await expect(page.getByText('Bite 2')).toBeVisible() // a wrong guess, not a green tick
   })
 })
 
